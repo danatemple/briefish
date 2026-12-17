@@ -4,6 +4,8 @@ Briefish is a management tool designed specifically for managing creative teams 
 
 It’s a multi-tenant SaaS product, where a tenant represents a customer of an advertising agency, where the agency has placed some employees with the customer to help their in-house team.
 
+NOTE: "Briefish" is the development name, not the final marketing name. A configuration variable will specify the deployed app name.
+
 # **Unique aspects**
 
 There are some aspects of the usage context that are specific to this tool.
