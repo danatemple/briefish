@@ -1,306 +1,611 @@
 # **Briefish design**
 
-Briefish is a management tool designed specifically for managing creative teams in the advertising industry.
+*Version 1.0 for review, 2026-12-17. This replaces the first draft (in git history). It combines that draft, the Phase 1 feature inventory of InHouse ([FEATURE_INVENTORY.md](FEATURE_INVENTORY.md)) and the scope decisions made while building it.*
 
-It’s a multi-tenant SaaS product, where a tenant represents a customer of an advertising agency, where the agency has placed some employees with the customer to help their in-house team.
+**How to read this.** Statements without a marker come from the original draft or from a decision the product owner has made. Statements marked **(proposed, P-nn)** are recommended defaults that still need confirming. The decision register in [FEATURE_INVENTORY.md](FEATURE_INVENTORY.md#decision-register) lists each one with what InHouse does today and why the default was picked. Inventory row IDs (e.g. `SCHED-07`) point at the detailed rows in `docs/inventory/`.
 
-NOTE: "Briefish" is the development name, not the final marketing name. A configuration variable will specify the deployed app name.
+Briefish is a management tool built for managing creative teams in the advertising industry.
+
+It's a multi-tenant SaaS product. A tenant is a customer of an advertising agency that has placed some of its own staff with the customer to support the customer's in-house team.
+
+NOTE: "Briefish" is the development name, not the final marketing name. A configuration variable sets the deployed app name. That name is used everywhere the UI, emails and AI prompts would otherwise mention the product.
+
+# **Scope of v1**
+
+| Area | In v1 | Not in v1 |
+|---|---|---|
+| Work model | Briefs, Projects, Milestones, Tasks | Initiatives, phases, gates, the task/subtask hierarchy |
+| AI | De-Briefer, Maistro (which absorbs the old Team Advisor and Task forecast), GhostwrAIter, Brand knowledge builder | Image and video generation, AssetBuild'r, DAM, RESEARCH'r, PredictAI, SearchDog, the LaunchPad hub, the generic "run any prompt" module |
+| Scheduling | Fluid scheduler, calendars, bookings (unassignable time), project Gantt | Outlook/Graph calendar sync (later) |
+| Time | Time registration, hours reporting (billable/non-billable) | Rates, cost, margin, budgets, job titles, the Finance area |
+| Review | Proofing with versions, annotations, sequences and external review links | AI proof-checking as a separate tool (GhostwrAIter's proofread stays) |
+| Communication | Messaging threads on items, direct messages, notification bell, email notifications | Surveys |
+| Reporting | One Reports area: time report and metrics, all from real data | The old metrics dashboard and its card builder |
+| Branding | Tenant logo, configurable app name | Per-tenant colour, font and token theming |
+| Platform | Tenants, System Settings, impersonation, SSO-ready auth | Login-page contact form, in-app marketing page, editable in-app user guide, beta-flag framework |
 
 # **Unique aspects**
 
-There are some aspects of the usage context that are specific to this tool.
+Some aspects of how the tool is used are specific to it.
 
 ## Customer and agency roles
 
-Users of the tool are both agency staff and customer staff. Main roles are:
+Both agency staff and customer staff use the tool. Every person has exactly one role in each tenant they belong to. **(proposed, P-01)**: the five roles below, with their permissions fixed in code rather than editable per tenant.
 
-* Briefer \- customer role that submits a “brief” i.e. a project description  
-* Creator \- customer role that executes actual creative work. These can also be tagged as “freelancer” (i.e. not customer direct employee).  
-* Planner \- agency staff that manage Creators work and communicate with Briefers regarding status etc.
+* **Briefer**: a customer role. Submits a "brief", i.e. a project description.
+* **Creator**: a customer role that does the actual creative work. A Creator can also be tagged as a "freelancer", meaning not a direct employee of the customer.
+* **Planner**: agency staff. Plans and manages Creators' work and talks to Briefers about status and so on.
+* **Tenant Admin**: agency staff. Manages one tenant, its users and its settings.
+* **Superuser**: agency staff. Manages the platform and all tenants.
 
-On top of these are Tenant Admin (agency), Superuser (agency).
+The old app had three more roles: Viewer, User Manager and Finance Manager. They are not carried over. Viewer's read-only access is covered by Briefer. User Manager's job belongs to Tenant Admin. Finance Manager has no purpose now that finance is out of scope.
+
+### What each role can do (proposed, P-01)
+
+"Granted brands" means the brands the person has been given access to (see [Brands](#brands)).
+
+| Capability | Briefer | Creator | Planner | Tenant Admin | Superuser* |
+|---|---|---|---|---|---|
+| Create, edit and submit own Briefs | ✓ | – | ✓ | ✓ | ✓ |
+| Answer De-Briefer questions on own Briefs | ✓ | – | ✓ | ✓ | ✓ |
+| Run De-Briefer on any Brief, accept a Brief, run Maistro, create Projects | – | – | ✓ | ✓ | ✓ |
+| See Projects in granted brands (project page, milestones, Gantt) | read-only | ✓ | ✓ | ✓ | ✓ |
+| See Tasks in granted brands | own Projects' task summary only | ✓ (freelancer: assigned only) | ✓ | ✓ | ✓ |
+| Edit any field on a Task or Project | – | – | ✓ | ✓ | ✓ |
+| On own assigned Tasks: change status, enter remaining time, add assets, comment | – | ✓ | ✓ | ✓ | ✓ |
+| Archive Projects and Tasks | – | – | ✓ | ✓ | ✓ |
+| Reorder milestone priority | – | – | ✓ | ✓ | ✓ |
+| See other people's calendars | – | – | ✓ | ✓ | ✓ |
+| Book unassignable time | own | own | anyone | anyone | anyone |
+| Pin (fixed start) and drag tasks on the calendar | – | – | ✓ | ✓ | ✓ |
+| Register time | – | ✓ | ✓ | ✓ | – |
+| See other people's time registrations | – | – | ✓ | ✓ | ✓ |
+| Reports (time, metrics) | – | own hours | ✓ | ✓ | ✓ |
+| GhostwrAIter | – | ✓ | ✓ | ✓ | ✓ |
+| Review and approve proofs when named as reviewer | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Send proofs for review | – | ✓ | ✓ | ✓ | ✓ |
+| See the alert icon | – | – | ✓ | ✓ | ✓ |
+| People management (invite, edit, remove, brand access) | – | – | – | ✓ | ✓ |
+| Tenant settings, including running the Brand knowledge builder | – | – | – | ✓ | ✓ |
+| Log in as another user | – | – | – | ✓ (non-admins in own tenant) | ✓ |
+| See all brands without grants | – | – | – | ✓ | ✓ |
+| System settings | – | – | – | – | ✓ |
+
+\* A Superuser has these rights only inside a tenant they have chosen (see [Onboarding and tenant membership](#onboarding-and-tenant-membership)).
+
+Rules:
+
+* Every permission is enforced on the server. The frontend only hides what the server would refuse anyway.
+* Nobody can change their own role. Every tenant must keep at least one active Tenant Admin, and the platform at least one Superuser. Superusers are created by an artisan command, not through the UI. InHouse's hardcoded "protected owner" account is not carried over. **(proposed, P-02)**
+* Changing a role, removing a person and editing brand access are each a single all-or-nothing operation.
+
+### Freelancers
+
+A freelancer Creator sees only the Tasks assigned to them, plus the summary and brief of those Tasks' Projects. This is enforced on the server. A freelancer counts as external for messaging. **(proposed, P-03)**
+
+### Internal and external
+
+Some messages and comments are meant only for the delivery team. **(proposed, P-04)**:
+
+* **Internal** means the in-house delivery team: Creators who are not freelancers, Planners and Tenant Admins.
+* **External** means Briefers, freelancers and people without an account who review through a link.
+
+Messages and proof comments are visible to everyone on the item by default. An internal author can mark one as *internal only*, and external people never see it.
 
 ## AI modules
 
-The following AI tools are included:
+v1 has these AI tools:
 
-De-Briefer \- analyzes a Brief and ensures that it is complete. This saves time in ping-pong.
+* **De-Briefer** analyses a Brief and makes sure it is complete, which saves rounds of back-and-forth.
+* **Maistro** takes a Brief and generates a Project with Milestones and Tasks. The Tasks have estimates, required skills, suggested assignees, dependencies and revision rounds. Maistro also does the staffing advice and task forecasting that were separate tools in the old app.
+* **GhostwrAIter** writes text content from a Brief or Task and the brand's configuration (tone of voice and so on).
+* **Brand knowledge builder** drafts a brand's tone of voice, writing rules, protected words and knowledge from its website and example texts. A Tenant Admin reviews the draft before it is saved.
 
-Maistro \- takes a Brief and generates a Project with Tasks.
-
-GhostWrAIter \- creates textual content using Brief and configured Brand awareness (tone of voice, etc)
+See [AI platform](#ai-platform) for models, credits and limits.
 
 ## Skills
 
-Each Creator user is tagged with a set of skills, which indicate to the system what kind of work they can be allocated to. E.g. “Video editing”.
+Each Creator has a set of skills, which tell the system what kind of work they can be given, e.g. "Video editing". Skills come from a tenant skill library that the Tenant Admin maintains. It is seeded with a standard set and organised in sections. Planners can hold skills too. A skill can't be deleted while anyone holds it; it is archived instead.
 
 ## Brands
 
-The same customer can have different “Brands” or other business areas that have to be 100% isolated from each other. Each Creator or Briefer are tagged with the brands they are permitted to see. Each project, task and other data items are associated with exactly one Brand.
+One customer can have several "Brands", or other business areas, that must be kept 100% apart. Each person is given access to the brands they may see. Only Tenant Admins and Superusers see every brand without a grant. Planners need grants like everyone else.
 
-Brands can be configured with relevant input to the creative process, for example imagery and tone of voice, etc. The display term for “Brand” is configurable.
+* Every Brief, Project, Task, proof, message thread, GhostwrAIter draft and brand-knowledge item belongs to exactly one brand. Brand is required.
+* A Task always has its Project's brand. If a Project moves to another brand, its Tasks move with it.
+* Isolation is enforced on the server for every brand-owned record, including direct links, search, pickers and notifications.
+* People who can't see a brand can't see its name either. That covers filter lists and "access denied" messages.
+* Only people with access to a Task's brand can be assigned to it, whether by hand or by Maistro.
+* Scheduling works across all brands. Someone who can't see a brand sees that brand's work on the calendar as anonymous "busy" blocks. Without this, people would look free when they aren't.
+* Brands are never deleted, only archived.
 
-## Brief \- how to create a project
+A brand's configuration feeds the creative process and the AI tools: tone of voice, writing rules, protected words, example texts, knowledge sections and imagery (logos, reference images). The display term for "Brand" is configurable per tenant, in singular and plural forms.
 
-A Brief is the input to a project (a project would typically be an advertising campaign) creation flow. It is written in using a free-text and a series of fields that specify the Brand, which channels the campaign addresses, what the goal is, etc. 
+## Brief: how a project gets created
 
-The tool ensures that the brief is complete and consistent, via an AI tool “De-Briefer” which checks that all the required information is included.
+A Brief is the input to creating a project; a project would typically be an advertising campaign. A Brief is its own record. It is written as free text plus a set of fields from the tenant's brief template: brand, project type, channels, goal, key dates and so on.
 
-Submitting a Brief to the AI tool “Maistro” results in the generation of a Project, and a set of Tasks belonging to that Project, which are AI generated based on the (detailed) brief. They include work estimates and task assignments to Creators based on Skills.
+### Brief lifecycle
+
+1. **Draft.** A person can keep several drafts per tenant. "Paste and auto-fill" can fill the fields from pasted text or an uploaded document.
+2. **Submitted.** Required fields are checked. Attachments stay with the Brief.
+3. **De-briefed.** De-Briefer scores the Brief for completeness and lists questions, marked blocking or non-blocking. The questions go to the Briefer in the Brief's message thread. The Briefer can update the Brief, and De-Briefer can be run again.
+4. **Accepted.** A Planner accepts the Brief. They either run Maistro or create the Project by hand. Accepting creates exactly one Project, which links back to the Brief.
+5. **Rejected or withdrawn.** The Brief is archived with a reason.
+
+Gating: Maistro won't run while blocking questions are unanswered, unless the Planner overrides this and records why. **(proposed, P-20)**
+
+A Planner can also create a Project without a Brief, e.g. for ongoing work.
 
 ## Task scheduling aka booking
 
-Task scheduling is designed to be applicable to a fluid environment where short tasks (often sub-day) are managed on a daily or sub-daily basis and Creators work across multiple projects.
+Scheduling is designed for a fluid environment. Short tasks, often less than a day, are managed daily or several times a day, and Creators work across several projects.
+
+The scheduler runs on the server over all of a tenant's work. It is a port of the InHouse schedule engine (`src/lib/schedule`) and its unit tests, extended as described below. Nothing is stored. Schedules are worked out again whenever they're needed, so every change takes effect immediately.
 
 Features:
 
-* Tasks are scheduled fluidly \- only one task is scheduled at any one point in time. Scheduling conflict is not possible.   
-* Dynamic. Each change immediately updates the task scheduling. So changing the estimate for an early task will immediately show the consequences further down the road.  
-* Tasks with Revision phases. Often task work is broken into a “first draft” revision phase, followed by a wait for feedback or approval, and then a final revision phase. If this option is chosen, the scheduler schedules the task with “holes” where other work can be scheduled. This also makes it clear that there is a dependency on an outside agent that will also need to be followed up.  
-* Milestone-based priority. Projects run in parallel, so the single priority given to a task is that of the milestone it is associated with. Priorities are all unique within a tenant. It becomes immediately apparent why a task is delayed by another, and who needs to take any priority decisions.  
-* Dependency optional, but a Task can be marked as dependent on another and will then be scheduled afterwards.  
-* Vacation, meetings and other “unassignable” time can be added to the schedule, so the scheduler places work around these. A manager can quickly update the fixed items for the week into a Creator’s schedule.  
-* Task estimation correction is always based on “how much time remaining” rather than “percent complete”.  
-* Close linkage to Time Registration, enabling a time registration UI that actually gets used \- it suggests as a first option the tasks that were scheduled for the day just done. A one-click operation if the person actually worked on the task or tasks they should have during the day. Easy flagging of “estimate exceeded” or “unscheduled work appeared” situations for the Planner.  
-* Limit daily efforts. For background tasks, e.g. 1 hour per day can be set.  
-* Percentage allocation. For tasks with multiple assignees, their division of labor can be set as a percentage. A “start together” flag states that they MUST start together, at the earliest point in time this is possible.
+* **Fluid scheduling.** Only one task is scheduled for a person at any moment, so scheduling conflicts can't happen.
+* **Dynamic.** Every change updates the schedule straight away. Changing the estimate of an early task immediately shows the knock-on effect further down the line.
+* **Revision phases.** Work on a task is often split into a "first draft" phase, a wait for feedback or approval, and a final phase. When this is chosen, the scheduler leaves gaps in the task where other work can go. It also makes clear that the task depends on someone outside, who will need following up.
+  * A task has a number of revision rounds. The tenant sets the default work split per phase and the default wait length (e.g. 70% first phase, 2 working days' wait), and each task can override them. **(proposed, P-30)**
+  * A wait that nothing fills is shown as "Awaiting feedback: [who]". A wait that runs past its planned length is flagged to the Planner.
+* **Milestone-based priority.** Projects run in parallel, so a task's priority comes from the milestone it belongs to. Milestone priorities are unique within a tenant. This makes it obvious why one task is delayed by another, and who needs to make the priority call.
+  * Tasks without a milestone are placed after all milestone tasks, oldest first.
+  * Placement order is: pinned tasks, then dependencies, then milestone priority, then creation time.
+* **Dependencies** are optional. A Task can depend on one or more other Tasks in the same tenant, possibly in other projects, and is then scheduled after them. **(proposed, P-31)** A dependency that would create a loop is refused when it is set. If a loop somehow exists anyway, only the tasks involved are left unscheduled and flagged. Everyone else's schedule is still worked out.
+* **Unassignable time.** Holidays, meetings and other unassignable time can be added to the schedule, and work is placed around it. These "bookings" can be one-off or repeat daily or weekly, and can be all-day or timed. A booking can have several attendees.
+  * A manager can fill in a Creator's fixed items for the week in one go, using a week grid.
+  * Cancelling one occurrence of a repeating booking leaves the others alone. Editing a series changes only the future occurrences.
+  * Past bookings are never deleted, because time registrations refer to them.
+* **Fixed start ("pin").** A Planner can pin a task to start no earlier than a set time, by dragging it on the calendar or in the task card. Pinned tasks are placed first. **(proposed, P-32)**
+* **Time remaining, not percent complete.** Estimates are corrected by entering how much time is left. The default is the last figure for time left minus the hours registered since. A task that runs over its estimate is never quietly dropped from the schedule. It stays on the schedule, flagged "estimate exceeded", with 1 hour left, until someone enters a new figure for time left or closes it. **(proposed, P-33)**
+* **Close link to time registration,** so that people actually use it. The registration screen first suggests the tasks that were scheduled for the day just finished. If the person did the work they were scheduled for, it's a one-click operation. Flagging "estimate exceeded" or "unscheduled work came up" for the Planner is easy.
+* **Daily effort limit.** Background tasks can be capped at, say, 1 hour per day.
+* **Percentage allocation.** For a task with several assignees, the split of the work can be set as percentages; the default is an even split. A "start together" flag means they MUST all start together, at the earliest moment when all of them are free.
 
-Detection of impossible configuration (e.g. dependency loops) is done both at the point of configuration and as an app-wide alert for Planner and Admin roles.
+Impossible configurations, such as dependency loops, are caught when they are set up and are also shown as an app-wide alert to Planners and Tenant Admins (see [Alert icon](#alert-icon)). Other problems that appear there: a deadline or milestone date that will be missed, a pin that can't be honoured, a pin set before its dependency ends, an overdue time registration, and a task with no assignee or no estimate.
+
+Working time:
+
+* The tenant sets its time zone, working days (default Monday to Friday), day start, standard bookable hours per day and a list of public holidays. Danish holidays are seeded for Danish tenants. **(proposed, P-34)**
+* Each person has a capacity in hours per day, which defaults to the tenant standard.
+* A person's start day: no work is scheduled, and no time registration is asked for, before it.
+
+## Time registration
+
+* Time is registered per person, per day, per subject. The subject is a Task, a booking, or a plain work type (e.g. "admin"). There are no clock times.
+* **Registration screen.** It shows the working days still owed, from the person's first unregistered day up to today. It is pre-filled from what the scheduler planned for those days. Confirming writes the hours for each day and marks the day complete, all in one step. Confirming the same day twice doesn't double the hours.
+* Each task row also asks for **time remaining**. Rows can be added for unscheduled work. Each row can be flagged "unscheduled work came up", with a note. The flag goes to the person's Planners.
+* **Prompt.** Each tenant sets a daily time for the registration prompt. At that time a reminder appears in the app (pushed by websocket) for anyone with days still owed. If days stay owed for longer than the tenant's limit, the person gets an email reminder. **(proposed, P-35)**
+* The scheduler starts from the first unregistered day. Days already registered count as history.
+* Who sees what: people see their own registrations. Planners and Tenant Admins see everyone's.
+* The old stopwatch widget is not carried over.
 
 ## Proofing
 
-A Task can have assets attached to it, which would typically be drafts of content, for example text, images, PDF, audio or video. An asset can be submitted for review, and the reviewer can then view it in a Proofing window. The Proofing window can display the content, and receive annotations (for example rectangles drawn on a JPG image) and associated text which appears in a review dialog pane. New versions can be created and uploaded, until one becomes approved.
+A Task can have assets attached, usually drafts of content: text, images, PDFs, audio or video. An asset can be submitted for review, and the reviewer then opens it in the Proofing window. That window shows the content and takes annotations, for example rectangles drawn on a JPG or a timestamp in a video. Each annotation has text, which appears in a review pane. New versions can be uploaded until one is approved.
+
+Details (proposed, P-40 to P-43):
+
+* **What a proof is.** A proof always belongs to one Task and has that Task's brand. Each version is one file. PDFs are shown page by page, and annotations are made per page.
+* **Proofing sequences.** In tenant settings, the Tenant Admin defines standard proofing sequences: ordered steps, each with a reviewer type (internal role, Briefer, or a named or external person), the number of approvals needed, and a default due time. Each Task picks a sequence. The number of review steps gives the scheduler's number of revision rounds.
+* **Approval.** Decisions are made per version and per step. A step is done when the required number of reviewers have approved. Any "changes requested" sends the work back for a new version. An approved final version is locked.
+* **Reviewers.** Internal reviewers review in the app. External reviewers get a link that works without logging in. The link is limited to one proof, expires after 30 days by default, can be revoked, and shows only external-visible comments. Externals can approve only when their step allows it.
+* **Notifications.** Review requested, new comment, decision, due soon and overdue all go to the bell and the item's message thread. External reviewers get them by email.
+* **Comments.** Comments can have replies, and their authors can edit or delete them. A reviewer can mark a comment resolved once it has been dealt with in a new version.
+* **Activity log.** Every proof keeps a log of uploads, versions, comments, decisions and sharing, and shows it on the proof.
+* GhostwrAIter can send a draft to proofing as a new asset on its Task.
 
 ## Messaging and notifications
 
-The app contains its own communications module, supporting Slack-style messaging associated with items like Tasks. A notification “bell” with a websocket push notification system alerts users to new messages.
+The app has its own communications module, with Slack-style messaging attached to items: Briefs, Projects, Tasks and proofs. A notification "bell", fed by websocket push, tells users about new messages.
 
-Internal / external messaging \- TBD. Who is internal and external?
+* **Threads.** Every Brief, Project, Task and proof has a message thread. Messages can have replies and @mentions. Authors can edit and delete their own messages; a deleted message shows a "deleted" placeholder. Files can be attached. A message can be marked internal only (see [Internal and external](#internal-and-external)).
+* **Direct messages.** Any two members of a tenant can message each other, and the conversation is two-way. The People page's "Send message" opens a direct message.
+* **Who gets notified.** Someone who is @mentioned always gets a notification. Otherwise the item's participants are notified: its assignees, owner, the Briefer and anyone who has posted. The author is never notified of their own message.
+* **Bell.** It shows unread notifications and links to the item, opened at its message thread in the Communication panel. "Mark all read" marks everything as read but deletes nothing. Notifications are pruned after 90 days. **(proposed, P-44)**
+* **Email.** A user can choose to get an email for direct messages and mentions they haven't read within 15 minutes. **(proposed, P-44)**
+* **Live updates.** Only the bell, the Communication panel and the time-registration prompt update live. All other views are static (see [Static display](#static-display)).
 
-## Teams
+## Teams and user tags
 
-TBD
+The old app's admin-managed Teams are replaced by **user tags**. Planners and Tenant Admins can tag people freely, and the tags are shared across the tenant, e.g. "Video", "Copenhagen office", "Brand X squad". Tags are used to filter the Calendar and to group the Reports. **(proposed, P-05)**
 
 # **Tenant Management**
 
-A user with Superuser role can manage Tenants \- Add, Delete, etc and configure parameters for each tenant, including low-level ones like the SSO setup.
+A Superuser manages Tenants: adding, deactivating, deleting and so on. They also set each tenant's parameters, including low-level ones like SSO and AI credits.
 
-A Tenant Admin is associated with a single Tenant, and can manage that tenant and its users.
+A Tenant Admin manages one tenant and its users. One person may be Tenant Admin in one tenant and have another role in another tenant.
+
+* **Creating a tenant** is one transaction. It creates the tenant and seeds its defaults from the standard tenant template: task statuses, work types, a skill library, project types, project sizes, regions, a brief template, a Task Card layout, the working day, proofing sequences and holidays. If anything fails, nothing is kept.
+* **Deactivating a tenant** stops its members from entering it. Its data is kept.
+* **Deleting a tenant** is a soft delete. Files and data are purged after a 30-day grace period. Accounts with no other membership are closed. **(proposed, P-12)**
 
 ## Tenant configuration
 
-For each tenant there are some configurations, only reachable from Tenant Admin. These include:
+Each tenant has settings that only the Tenant Admin can reach:
 
-* Email domains that can sign up with a self-invite  
-* LLM management, model selection  
-* LLM tool token credits  
-* AI module configuration, including content assets like branding, tone of voice, and LLM selection.  
-* Field option lists, with display names, colors and other detail.  
-* Brands  
-* Task Statuses  
-* Task duration presets (TBD, make these standard)  
-* Project types  
-* Standard working day including time zone, std start time, std bookable working hours, when to prompt for time registration.  
-* Reviewable task standard proofing sequences  
-* Date format  
-* Work type tags, including whether they are billable  
-* Project size tags (Small, Medium, Large..)  
-* Default phase durations per project size. (TBD are these used now?)  
-* Project region options
+* Email domains that can sign up themselves (self-invite). A domain can belong to only one tenant.
+* AI settings:
+  * The model for each AI module, chosen from the Superuser's model catalogue.
+  * AI credit balance and usage. The Superuser grants credits.
+  * Prompts and settings per module.
+* Brands, the brand display term, and each brand's configuration (tone of voice, writing rules, protected words, examples, knowledge, imagery).
+* The brief template: which Field Library fields appear on the Brief, in what order, and which are required.
+* Field option lists, with display names, colours and other details.
+* Task statuses. Each status is open, complete or closed, and can be marked as a *handover* status, which prompts time registration when a person sets it on their own task.
+* Project types.
+* Project size tags (Small, Medium, Large…).
+* Project region options.
+* Standard working day: time zone, working days, start time, standard bookable hours, when to prompt for time registration, how many days before registration counts as overdue, and public holidays.
+* Revision-phase defaults: the work split per phase and the wait length.
+* Standard proofing sequences for reviewable tasks.
+* Date format: EU, ISO or US.
+* Work type tags, including whether each one is billable.
+* User tags.
+* Tenant logo.
+* Content language for AI output (e.g. Danish or English). **(proposed, P-23)**
 
-There is also the Field Library, where typed fields can be defined for association with Tasks and Projects. A few fields are system-defined e.g. Name, Description.
+Task duration presets are a standard list, the same for every tenant: 15 min, 30 min, 1 h, 2 h, 4 h, 1 day, 2 days, 1 week. They are used in estimate pickers.
 
-The Task Card designer allows you to choose what fields are displayed on the Task Card.
+Default phase durations per project size are dropped. In the old app they were used only to work out initiative phases.
+
+Options in a configuration list are never hard-deleted. An option that's in use can be retired (hidden from pickers) or merged into another option, which updates everything that used it.
+
+There is also the **Field Library**, where typed fields can be defined and attached to Briefs, Projects and Tasks. Field types are text, long text, dropdown, multi-select labels, date, URL, number, email, checkbox and file. A few fields are defined by the system, e.g. Name, Description and Brand. These can't change type or be removed. Briefish has one field system. It replaces the three overlapping systems in InHouse.
+
+The **Task Card designer** controls which fields are shown on the Task Card, in sections and columns. There is one Task Card layout per tenant, with "reset to defaults". The Project page uses a fixed layout that shows its system fields plus any Project fields from the Field Library.
 
 ## Onboarding and tenant membership
 
-A given user can be a member of multiple tenants. For example, a freelancer might be working for more than one client. Such multi-tenant users have a tenant-switcher in their User menu (top right). When they log in, they must choose the tenant they are logging in to.
+One user can belong to several tenants. For example, a freelancer might work for more than one client. Users in more than one tenant have a tenant switcher in their user menu (top right). When they log in, they must choose which tenant to enter. The tenant they used last is preselected. **(proposed, P-10)**
 
-Onboarding can take place by self-signup, if an email domain has been configured. A verification code is sent by email, and allows them to join the tenant. (The same domain cannot belong to multiple tenants).
+Onboarding can happen in two ways:
 
-Or an admin can click Add User (see elsewhere).
+* **Self-signup**, if an email domain has been configured. A verification code is sent by email, and entering it lets the person join the tenant as a **Briefer**. (The same domain can't belong to more than one tenant.) **(proposed, P-11)**
+* **An admin clicks Add User** (see [User Management](#user-management)).
 
-A Superuser has effectively membership of all tenants, but all tenant-specific UI requires that they have chosen their current tenant. Only the UI that is beyond tenant scope is available without selecting a tenant.
+If an existing account is invited to another tenant, the person accepts or declines the invitation from their user menu.
+
+A Superuser in effect belongs to every tenant, but all tenant-specific screens require them to choose a current tenant first. Without a chosen tenant, only screens outside any tenant are available. There are no screens that show data from several tenants at once. Every time a Superuser enters a tenant, it is logged.
+
+## Login
+
+* The person enters their email first. The app then offers either an emailed 6-digit code or a password.
+* To avoid revealing who has access, the response is the same whether or not the address is allowed: "If this address has access, we've sent a code".
+* Password reset works by emailed link or code. Passwords follow Laravel's password rules, minimum 10 characters. **(proposed, P-13)**
+* After logging in, the person returns to the page they asked for.
+* Sessions end after 8 hours of inactivity. When a session expires, the person sees a "log in again" prompt that keeps their place in the app. **(proposed, P-55)**
+* Once SSO exists, a tenant that uses it can turn off password login for its members. **(proposed, P-55)**
+* Login attempts are rate-limited.
 
 ## SSO
 
-It is likely that some form of corporate SSO, for example Entra ID, will need to be supported. The app should be prepared for this.
+Some form of corporate SSO, for example Entra ID, will probably be needed. The app should be prepared for this:
+
+* Accounts are keyed by email, with a separate table of identities that can hold several providers per account.
+* Each tenant can have an SSO configuration, set by the Superuser.
+* Building an actual SSO provider is not in v1.
 
 ## User Management
 
-The People menu item allows an admin to view a searchable list of all the users in the tenant.
+The People page lets a Tenant Admin search a list of all users in the tenant.
 
-There is an Add button, allowing the admin to configure a user (role, Brand visibility, etc) and send an email invitation to them, allowing them to sign up.
+An Add button lets the admin set up a new user (name, email, role, brand access, skills, tags, capacity, start day) and send them an email invitation to sign up. Saving is all-or-nothing.
 
-The User list shows each user with Role, Skills, Freelancer flag, hours per day capacity, brand access.
+The user list shows each person's role, skills, freelancer flag, hours-per-day capacity, brand access, tags and time-registration status (days owed). Invited people who haven't signed up yet are shown as "Invited". From their start day they can be assigned and scheduled, so work can be planned for new starters before their first login. **(proposed, P-54)**
 
-There are actions: Send a message (internal) or email, log in as user (admin can log into private browser using link), delete (with confirm).
+Actions on a user:
 
-Users also have a “start day” set, so new users are not required to fill time records for earlier than that.
+* Send a message (internal) or an email.
+* Log in as the user. The admin gets a one-time link to open in a private browser window. This starts a session as that user on the server, recorded in the audit log, with a visible banner. Tenant Admins can do this only for non-admins in their own tenant. Superusers can do it for anyone. **(proposed, P-14)**
+* Remove the user, with a confirmation. **(proposed, P-15)**
+  * Removing ends the person's membership of this tenant. Their name stays on history (tasks, messages, time).
+  * If the person has no other tenant, their account is closed as well: the email is scrubbed and login is blocked.
+  * Erasing personal data fully (GDPR) is a separate Superuser action.
+
+Users also have a "start day", so new users don't have to fill in time records for days before it. The admin can change it, for example to "mark everything before today as done".
 
 # **Navbar**
 
-The Navbar has a User Menu at the top right, an alert icon, a notification bell, and a top-left logo.
+The Navbar has a logo at the top left (the tenant logo if one is set), the main navigation, a Refresh button, an alert icon, a notification bell and a User Menu at the top right.
 
 ## User menu
 
-Shows persons name, link to Profile, and name of current Tenant, plus a Sign Out option.
+Shows the person's name, a link to their Profile, the name of the current Tenant (with a switcher for people in more than one tenant), pending invitations, and a Sign Out option.
 
-Current Tenant indicator has a Settings icon if user is admin.
+The current tenant has a Settings icon next to it if the user is an admin.
 
-Superuser has a System Settings icon.
+A Superuser also has a System Settings icon.
 
-Profile shows basic information, allows editing Name, change password, list of Skills, Role, key dates etc.
+The Profile shows basic information and lets the person edit their name, change their password, and see their skills, role, tags, brand access and key dates (start day, member since, last login). Other members can see a short profile (name, role, skills). Only the person and admins see the full profile. **(proposed, P-16)**
+
+While impersonating someone, a banner shows whose account is in use, with an "end" button.
 
 ## Alert icon
 
-Can show a misconfiguration has been detected. Only shown to admins, planners.
+Shows that a misconfiguration or scheduling problem has been found (see [Task scheduling](#task-scheduling-aka-booking)). Each problem links to where it can be fixed. Only Planners and admins see this icon.
 
 ## Notification bell
 
-Shows e.g. incoming messages, with a link to open the Communication panel.
+Shows things like incoming messages, with a link that opens the Communication panel.
 
 # **Projects, Tasks and Milestones**
 
-These are the key data objects in the app.
+These are the main data objects in the app.
 
-Projects have 0..N Tasks. A Task belongs to one Project.
+```
+Brief 1 ── 0..1 Project
+Project 1 ── 1..N Milestone
+Project 1 ── 0..N Task
+Milestone 1 ── 0..N Task   (a Task has at most one Milestone)
+Task 1 ── 0..N Proof ── 1..N Version
+Task N ── N Task           (dependencies)
+Task N ── N Person         (assignees, each with a % share)
+```
 
-Projects have 1..N Milestones. A Milestone belongs to one Project. Each Project must have at least one milestone.
+A Project has 0..N Tasks, and every Task belongs to exactly one Project. A Project has 1..N Milestones, and every Milestone belongs to one Project. Each Project must have at least one Milestone. A Project created by hand starts with one milestone, "Delivery", set to its deadline.
 
-A Task can optionally be associated with one Milestone. A Milestone can have many Tasks associated with it.
+A Task can optionally belong to one Milestone. A Milestone can have many Tasks.
 
-(NOTE: in earlier code base, there was a Task/subtask hierarchy. This could approximate to the toplevel task being the equivalent of a Project, but not very closely).
+The old app had a task/subtask hierarchy. The top-level task held the campaign and the brief, and the subtasks were the work. Briefish replaces this with Project and Task.
 
-Each milestone has a tenant-unique priority level, which defaults on creation to being the priority slot given by the date order of the milestones within the Project. So a new project, which has its first milestone set to a higher priority than pre-existing projects, will give all its milestones higher priorities.
+## Project
+
+Proposed fields (P-21): name, brand, project type, size, region, status (active / on hold / completed, plus the archived flag), owner (a Planner), requester (the Briefer), description (from the Brief), start date and deadline, plus any Project fields from the Field Library. A Project also has documents (including the Brief's attachments) and a message thread.
+
+## Milestone
+
+A milestone is a named, dated checkpoint, e.g. "First concept", "Final delivery" or "Go-live". Tasks are attached to the milestone they must be finished by. Maistro proposes milestones from the dates in the Brief, and Planners can add, edit and move them.
+
+Each milestone has a priority that is unique in the tenant. When a milestone is created, it gets a default slot based on its date compared with all the tenant's other open milestones: earlier dates get higher priority. A new project whose first milestone falls before existing projects' milestones therefore gets higher priorities for all of its milestones. Planners can reorder priorities on a priority list, which shows which project and brand each milestone belongs to. Completed or archived milestones leave the list.
+
+If a milestone's date can't be met with the current schedule, it shows up on the alert icon.
+
+## Task
+
+Fields: name, description, project, milestone, status, assignees (each with a % share and a "start together" flag), owner, estimate, time remaining, deadline (optional; usually taken from the milestone), fixed start, dependencies, daily effort limit, revision rounds and proofing sequence, work type, attachments and assets, links, and any Task fields from the Field Library.
+
+The task priority list from the old app (urgent/high/normal/low) is dropped. A task's priority comes from its milestone.
+
+Links are a list of labelled URLs. The old link presets are dropped.
+
+**Deliverables.** A Task's deliverables are its approved final proof versions. The Project page lists the deliverables from all its Tasks. This replaces InHouse's "final files" field. **(proposed, P-57)**
+
+If a Planner edits a Brief after it has been accepted, a system message saying what changed is posted in the Project's thread.
 
 # **UI Pages**
 
 ## Tenant Settings
 
-A left-hand menu shows a list of all the per-tenant settings.
+A menu on the left lists every per-tenant setting: People, Brands, Domain access, Configuration (statuses, types, sizes, regions, work types, working day, holidays, date format, user tags), Field Library, Brief template, Task Card, Proofing sequences, AI (modules, models, prompts, credits and usage) and Logo.
 
 ## System Settings
 
-Superuser only. Settings (like Tenants list, add, delete etc) that are not per-tenant.
+Superuser only. Settings that don't belong to one tenant:
+
+* the tenant list, with add, deactivate and delete
+* each tenant's SSO configuration and AI credits
+* the AI model catalogue and provider keys
+* a platform account lookup that shows accounts and their memberships, but no tenant data
+* the impersonation and tenant-entry audit log
+* the maximum upload size
+* storage use per tenant
 
 ## Home Page
 
-Each user has a Home page. This is deliberately sparse, offering only the relevant shortcuts for that role.
+Each user has a Home page. It is kept deliberately sparse and offers only the shortcuts relevant to the user's role: for example New Brief and My briefs for Briefers; My calendar and Log time for Creators; Briefs waiting, Unassigned tasks and Alerts for Planners. Home pages are fixed per role in code, not configurable per tenant. **(proposed, P-17)**
+
+## Briefs
+
+A list of Briefs filtered by status and brand, the Brief editor, and the Brief page. The Brief page has the De-Briefer report, the questions, the message thread and the Accept action.
 
 ## Calendar (aka Planner or Creator home)
 
-The Calendar view shows where Tasks have been scheduled, and allows related functions like Time Registration.
+The Calendar shows where Tasks have been scheduled. It also gives access to related functions such as Time Registration.
 
-Calendars have a “box per day” view, so N days are displayed horizontally, with hours of the day vertically, just like Outlook.
+Calendars use a "box per day" view: N days run across the page, with the hours of the day running down, just like Outlook.
 
-Navigation in time is:
+Navigating in time:
 
-* Dropdown of preset views (“this week”, “last week”, etc).  
-* Resulting To and From dates that can be clicked to edit each. Indicator of how many days are shown in the frame.  
-* Back one frame or one day / Forward one frame or one day  
-* Option to show weekends or not
+* A dropdown of preset views ("this week", "last week", "next two weeks", etc.).
+* The resulting From and To dates, each of which can be clicked and edited, and an indicator of how many days are shown.
+* Back or forward by one frame or one day.
+* An option to show or hide weekends.
 
-If more than N (TBD) tasks are shown per given screen width, the view can be scrolled horizontally.
+If the screen width holds more than N (TBD) tasks, the view scrolls sideways.
 
-A Creator will just have their own calendar shown.
+A Creator sees only their own calendar.
 
-A Planner will see everyone’s calendars, vertically stacked. Filterable by:
+A Planner sees everyone's calendars, stacked one above another. They can filter by:
 
-* Brand  
-* Project  
-* Tag (they can freely tag users, to create subsets for checking)
+* Brand
+* Project
+* Tag (Planners can tag users freely to make subsets to check)
+
+Other things the Calendar does:
+
+* Clicking empty time opens the booking dialog.
+* Clicking a task opens its Task Card, at `/calendar/tasks/<uuid>`.
+* A Planner can drag a task to pin it, or drop it on another person to hand it over.
+* Problem markers appear on the affected tasks and rows.
+* An "Unassigned tasks" panel lets a Planner assign open tasks that have no assignee.
+* A quick "New task" action creates a Task in a chosen Project.
+* "Hide empty rows" hides people with nothing scheduled in the window.
 
 ## Projects
 
-There is a list view for Projects, filterable by Brand.
+A list of Projects that can be filtered by Brand, type, status, owner and tag.
 
-Individual projects can be displayed as Gantt charts, with Milestones on the X axis.
+Any Project can be shown as a Gantt chart, with Milestones marked along the X axis.
 
-In the Gantt, the time span is controllable in the same way as Calendar, with the addition of a “Zoom to fit” a project option.
+The Gantt's time span is controlled the same way as the Calendar's, plus a "Zoom to fit" option for a project.
 
-Multiple projects can be displayed in a vertical array, using a Multi-Select or by tagging and filtering by Tag.
+Several projects can be shown one above another, chosen with a multi-select or by tagging and filtering by tag.
 
 Tasks can be shown:
 
-* Expanded (all tasks, one user per row)  
-* Collapsed (only project top bar and Milestone markers)
+* Expanded: all tasks, one user per row.
+* Collapsed: only the project's top bar and its Milestone markers.
+
+The Project page shows the project's fields, milestones, tasks, documents, message thread, the Brief it came from, and its Gantt.
 
 ## Task List
 
-The Task List is a filterable, sortable list of Tasks. 
+The Task List is a list of Tasks that can be filtered and sorted. It covers all tasks, not just top-level ones, and has Project and Milestone columns. Filters: brand, project, milestone, status, assignee ("my tasks"), tag, free text and "include archived". Filtering, sorting and paging all happen on the server. Users can choose which columns to show, and the choice is remembered per user.
 
 ## Task Edit / View
 
-Clicking on a Task in the list opens the Task Card, which displays all the Task fields and UI for many task-related operations, including communication, proofing.
+Clicking a Task in the list opens the Task Card. The Card shows all the Task's fields and gives access to many task-related operations: scheduling fields, assets and proofing, the message thread, time registered against the task, and the AI tools (GhostwrAIter, and Maistro's estimate).
+
+## Reports
+
+Planners and Tenant Admins see:
+
+* **Time report.** Hours by person, project, brand, task, work type or tag, over a chosen date range, split into billable and non-billable, with CSV export. Hours registered against a billable work type with no task appear under "No brand"; InHouse split them evenly across brands. The task view compares estimated with actual hours.
+* **Metrics.**
+  * Tasks created and completed per period, per brand and per status.
+  * Utilisation: registered hours against capacity, looking back.
+  * Scheduled load: planned hours against capacity, looking ahead from the schedule.
+  * Late milestones.
+  * AI credit and token usage per module.
+
+Everything in Reports is calculated from real data. Creators can see their own hours.
 
 # **List or other View display UI principles**
 
 ## Static display
 
-Views do not update themselves unless they are re-navigated to or refreshed. Navigation does not include tab switching in the browser. All views should have a Refresh button at the top right. (Optional \- this button can highlight if there is an update waiting)
+Views don't update themselves unless the user navigates to them again or refreshes. Switching browser tabs doesn't count as navigating. Every view has a Refresh button at the top right. The button can optionally light up when an update is waiting.
 
 ## No caching in front-end
 
-Lists should always fetch all their content from the backend when updating. If this is too slow, the backend performance should be improved rather than showing stale data. User numbers will never be excessive in this app.
+Lists always fetch all their content from the backend when they update. If this is too slow, the fix is to make the backend faster, not to show stale data. This app will never have very many users.
 
 ## Update list when a dialog has changed something
 
-If a Task has been updated when opened from the Task list, then the list should update when the Task is saved, so the list reflects the updated Task. 
+If a Task is opened from the Task list and updated, the list updates when the Task is saved, so that it shows the updated Task.
 
 ## Spinner and dimmer
 
-Always show a spinner with a dimmer that prevents UI clicks while loading. Doubleclicks should have no second-click effect as a result.
+While something is loading, always show a spinner with a dimmer that blocks clicks in the UI. A double-click must never cause a second action.
 
 ## Archived option
 
-Items (Projects, Tasks, etc) cannot be deleted. They can have an “archived” flag set, which removes them from any views and removes any non-completed action (like budget, task assignment) from calculations. Already-completed state like booked time is kept in consideration. So a semi-completed Task can be archived to take it out of the view.
+Projects, Tasks and other items can't be deleted. Instead they can be marked "archived". This removes them from all views and takes any unfinished work they carry (such as remaining estimates and task assignments) out of calculations. Work already done, like registered time, still counts. So a half-finished Task can be archived to take it off the screen.
 
-Whether archiving is effectively soft-deletion and should be supported by a framework’s soft-delete concept is TBD.
+* Archiving a Project archives its Tasks.
+* Archived items can be found with "include archived" and restored.
+* This is an `archived_at` column, not Laravel's soft delete. Archived items stay visible to Policies and reports, and the default query scopes hide them. **(proposed, P-22)**
+* Things that are actually removed: message attachments and wrongly uploaded files, which the uploader can remove (soft-deleted, and kept in the audit log).
 
 # **Other frontend design principles**
 
 ## URLs
 
-The URL bar should reflect where the user is in the app, including if they have opened an editor modal for an item. So for example the URL path ‘tasks’ is shown when looking at the task list, while ‘tasks/\<uuid\>’ is shown with the Task edit modal open. It should also be possible to open a Task edit modal using the direct link.
+The URL bar always shows where the user is in the app, including when an item's editor is open in a modal. For example, the path `/tasks` is shown for the task list, and `/tasks/<uuid>` when the Task edit modal is open. A direct link to `/tasks/<uuid>` opens the Task edit modal.
 
-The same goes for navigation through settings pages, etc. Query strings should not be used for page location.
+The same applies to settings pages and the rest of the app. Query strings are not used to say which page the user is on.
 
 ## Navigation
 
-Navigation/menu buttons should be rendered as \<a\> elements, so that right-click “open in new tab” works.
+Navigation and menu buttons are rendered as `<a>` elements, so that right-click "open in new tab" works. List rows are links too.
 
 ## Query strings
 
-Query strings should be used only for a) ephemeral state e.g. opening a page and taking an action (if that even happens) or b) recording filter settings when looking at a filtered list view. This allows the user to bookmark a given list view. This includes sort column and ordering.
+Query strings are used only for:
 
-This means that standard one-of-a-set options like the date range “this week” should be stored as the option, rather than the resulting range.
+* temporary state, e.g. opening a page and immediately taking an action (if that happens at all), or
+* filter settings on a filtered list view, including the sort column and order, so that the user can bookmark that view.
+
+Standard choices from a set, like the date range "this week", are stored as the choice itself, not as the dates it produces.
 
 ## Filter setting storage
 
-If a user filters a list by a given project or other parameter then navigates away and back, the filter setting should be remembered so they don’t have to re-filter.
+If a user filters a list by a project or another setting, navigates away and comes back, the filter is remembered so they don't have to set it again. The last filters for each list are saved per user on the server. **(proposed, P-24)**
+
+# **AI platform**
+
+* **One gateway service** handles every LLM call. It records who called and for which tenant, checks and deducts credits, applies rate limits, logs token usage and handles errors. There is no general-purpose "run any prompt" endpoint.
+* **Models.** The Superuser maintains a catalogue of providers and models, and the API keys stay at platform level. Each tenant chooses, per module, from the models the Superuser has enabled for it. Providers are reached through Prism (or Laravel's own AI package). The first provider is Gemini, as today. Whether EU data residency is required is still open (see [Open decisions](#open-decisions)).
+* **Credits** are based on tokens and kept per tenant. The Superuser grants them, and every LLM call uses them. Each model in the catalogue has a credit weight per 1,000 input and output tokens. When a tenant runs out, calls are refused with a clear message. A ledger records every grant and every charge. Tenant Admins can see the balance and usage. **(proposed, P-50)**
+* **Rate limits** apply per user and per tenant on AI routes.
+* **Long outputs** run as queued jobs and stream to the browser while they generate: through a streamed response if the hosting supports it, otherwise in steps over websockets.
+* **Brand context.** Prompts get the brand's configuration and knowledge through a loader that applies the caller's brand access.
+* **Language.** AI output uses the tenant's content language unless the Brief says otherwise.
+* **Maistro staffing.** A work item that needs several people becomes one Task. Each assignee's % share comes from the hours Maistro planned for them. While reviewing the plan, a Planner can split the item into separate Tasks. Suggested assignees must have the skill and access to the brand. Among those, the least-loaded person on the forward schedule is preferred. **(proposed, P-56)**
+* **Tests.** LLM fixtures are recorded and replayed in acceptance tests, so CI never calls a real provider.
+* **Outbound fetches** (e.g. the Brand knowledge builder's website crawl) go through one guarded fetcher. It refuses private addresses and has size limits.
+
+# **Security baseline**
+
+These rules come from InHouse's security work and the port plan:
+
+* The tenant is always worked out on the server from the session, never sent by the client. Every model owned by a tenant has a non-null `tenant_id` and a global scope. Brand-owned models also have a brand scope.
+* A record owned by a tenant can never point at another tenant's record.
+* There is no "service role" equivalent. Background jobs run with an explicit tenant and actor.
+* Files live in private S3 storage and are downloaded through short-lived signed URLs, issued only after a Policy check.
+* Markdown is sanitised when rendered, and only safe link schemes are allowed.
+* Scheduled jobs run in Laravel's scheduler. Nothing can trigger them over HTTP.
+* Auth, AI, email and public-link routes (proof review) are rate-limited.
 
 # **Deployment context**
 
-For where it affects design decisions. This covers the immediate future, which is what the app architecture targets. We don’t want to add complexity for situations that are 2 years out, that can be addressed later.
+This section matters where it affects design decisions. It covers the near future, which is what the app's architecture is aimed at. We don't want to add complexity now for situations two years away, which can be dealt with later.
 
-The number of tenants is expected to be in the tens, rather than hundreds.
+The number of tenants is expected to be in the tens, not the hundreds.
 
-The number of simultaneously active (actively using) users is expected to be under 100 and likely under 20\.
+The number of users actively using the app at the same time is expected to be under 100, and probably under 20.
 
-Customers will be geographically located in Europe, and principally Denmark.
+Customers will be in Europe, mainly Denmark.
 
-There will be no “self-signup” for the general public \- only once a customer/tenant has been created can specific people or those in a particular email domain be invited. 
+There will be no self-signup for the general public. People can be invited, or join from a particular email domain, only after their customer's tenant has been created.
 
-It does not need to support mobile screen sizes. A professional laptop should be usable for most features, users with large desktop screens should be able to take advantage of the area they have.
+The app doesn't need to work on mobile screen sizes. Most features should work well on a professional laptop, and users with large desktop screens should be able to make use of the extra space.
 
 # **Significant differences from previous InHouse app**
 
-This app, Briefish, is a 100% rewrite of an earlier app, called InHouse.
+Briefish is a 100% rewrite of an earlier app called InHouse. The feature-by-feature comparison is in [FEATURE_INVENTORY.md](FEATURE_INVENTORY.md).
 
-The following feature areas were in the old app but are not included:
+These InHouse features are not included:
 
-* Initiatives  
-* Hierarchy in Tasks (replaced by Project / Task paradigm)  
-* anything else TBD \- review pending
+* Initiatives, phases, phase documents, action points and gates, and the public planning embed.
+* The task/subtask hierarchy, which is replaced by Project and Task.
+* The task priority list. Priority now comes from milestones.
+* Finance:
+  * title and person rates, margins and budgets
+  * job titles
+  * the Finance pages and the Finance Manager role
+* The Viewer and User Manager roles, and the per-tenant permission matrix editor.
+* AI tools:
+  * Image and video generation, and the OpenArt connection
+  * AssetBuild'r
+  * DAM
+  * RESEARCH'r
+  * PredictAI
+  * SearchDog
+  * "Prepare for end-point"
+  * the LaunchPad hub
+  * external tool tiles
+  * the standalone De-Briefer wizard
+  * meeting transcription
+  * per-field AI help on the brief
+* Surveys.
+* The metrics dashboard and its configurable metric cards. The Reports area replaces them.
+* Per-tenant colour, font and token theming. Only the tenant logo stays.
+* The login-page contact form, the `/features` marketing page, and the editable in-app user guide.
+* The beta feature-flag framework, the system health and user activity monitors (hosting monitoring replaces them), the new-version prompt, and the tenant scope diagnostics.
+* The time-tracking stopwatch widget, and the manual "send workload alert" email.
+* Teams, which are replaced by user tags.
+* Named Task Card layout templates and the separate Subtask Card.
 
+# **Open decisions**
+
+These still need deciding. Each one has a proposed default in the decision register.
+
+* **P-01 Roles:** confirm the five roles with permissions fixed in code, and that Viewer, User Manager and Finance Manager are dropped.
+* **AI data residency:** do EU customers need an EU-hosted LLM endpoint, or is any provider acceptable? Do tenants ever bring their own API keys?
+* **Hosting:** Vapor or Laravel Cloud. This mainly affects how AI output is streamed. See the port plan.
+* **Outlook/Graph calendar sync:** it's out of v1, but when should it come? The bookings model is designed so it can be added later.
+* **Calendar overflow:** the value of "N tasks per screen width" that triggers sideways scrolling.

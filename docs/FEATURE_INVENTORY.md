@@ -1,0 +1,149 @@
+# Feature inventory: InHouse → Briefish
+
+*Phase 1 of [LARAVEL_PORT_PLAN.md](LARAVEL_PORT_PLAN.md). Built 2026-12-17 against InHouse at tag `reference-final-1` (plus the Phase 0 local-Supabase commits).*
+
+This is the cross-reference between what InHouse does and what Briefish will do. The rule from the port plan applies: features won't map 1:1, and every drop or rework must be a deliberate choice, not a side effect of how the build went.
+
+- **The detailed rows** are in [`inventory/`](inventory/), one file per domain. Each row is one user-visible feature or one below-the-UI business rule. Each row records the old e2e specs that cover it, the old code behind it, a decision, and the section of [BRIEFISH_DESIGN.md](BRIEFISH_DESIGN.md) it maps to.
+- **The decision register** is [below](#decision-register). It holds the decisions that change many rows at once.
+- **The final spec** is [BRIEFISH_DESIGN.md](BRIEFISH_DESIGN.md).
+
+## Files
+
+| File | Domain |
+|---|---|
+| [00-backend-index.md](inventory/00-backend-index.md) | Everything below the UI, as a completeness checklist: 112 tables, 104 SQL functions, 157 triggers, 4 cron jobs, 57 edge functions, 8 buckets, flags, the tenant template, and dead references |
+| [01-auth-tenancy-shell.md](inventory/01-auth-tenancy-shell.md) | Login, onboarding, accounts, tenants, super admin, app shell, admin tabs |
+| [02-people-roles-brands.md](inventory/02-people-roles-brands.md) | People, roles and permissions, titles, skills, teams, brands and brand access |
+| [03-tasks-fields-config.md](inventory/03-tasks-fields-config.md) | Task list, task card, subtasks, comments, archive, field systems, Task Card designer, configuration |
+| [04-scheduling-time-finance.md](inventory/04-scheduling-time-finance.md) | Schedule engine, calendars, bookings, time registration, capacity, workload, finance |
+| [05-briefs-initiatives-maistro.md](inventory/05-briefs-initiatives-maistro.md) | Briefs, De-Briefer, Maistro, initiatives, phases and gates, the demo campaign |
+| [06-ai-tools-llm.md](inventory/06-ai-tools-llm.md) | GhostwrAIter, brand knowledge, the other AI tools, the LLM platform, credits |
+| [07-proofing-comms-platform.md](inventory/07-proofing-comms-platform.md) | Proofing, notifications, email, surveys, metrics, theming, storage, cron and ops |
+
+### Decision values used in the rows
+
+| Value | Meaning |
+|---|---|
+| `keep` | Same behaviour in Briefish; only the implementation is new |
+| `rework` | The feature exists in Briefish, but its behaviour or model changes (the Notes say how) |
+| `drop` | Not in Briefish v1 |
+| `new` | In Briefish, with no equivalent in InHouse |
+| `n/a` | An implementation detail of InHouse with no product meaning (e.g. Supabase plumbing) |
+
+When a row's decision rests on a proposed default (P-nn), the row cites it. If that default changes, those rows change too.
+
+## Method
+
+1. **Eight parallel passes.** Seven domain passes plus a backend index. Each one read the routes, pages, hooks, RPCs, triggers, edge functions and e2e specs in its domain, plus the old docs. Behaviour was checked in the code wherever docs and code disagreed, and the discrepancies are noted in the rows.
+2. **Completeness check.** Every table, RPC, trigger, cron job, edge function, bucket and feature flag is listed in `00-backend-index.md` and assigned to a domain.
+3. **Cross-reference against the draft design spec.** This produced about 140 open questions. They were consolidated into the register below. The six questions that cut the most scope were put to the product owner, and recommended defaults were proposed for the rest.
+4. **Final spec written,** and every row marked against it.
+
+## Decision register
+
+### Decided
+
+| ID | Decision | Effect |
+|---|---|---|
+| D-00 | *(From the draft spec.)* Initiatives and the task/subtask hierarchy are dropped. Projects own Tasks and Milestones. Priority comes from milestones and is unique per tenant. Items are archived, never deleted. URL, query-string, static-view and spinner rules as in the draft. | Every `INI-*` row is dropped or reworked onto Projects. `SUB-*` rows are reworked onto Project/Task. |
+| D-01 | **AI scope for v1:** De-Briefer, Maistro, GhostwrAIter, Brand knowledge builder. Team Advisor and Task forecast fold into Maistro. Dropped: Image and video generation (OpenArt), AssetBuild'r, DAM, RESEARCH'r, PredictAI, SearchDog, Prepare for end-point, LaunchPad, external tiles, `ai-module-run`, inbound MCP. | `06` rows `IM-*`, `VG-*`, `AB-*`, `DM-*`, `PD-*`, `RS-*` are dropped. `TA-01` and `TF-01` are reworked into Maistro. `BK-*` rows are kept or reworked. Credits now cover LLM tokens only, weighted per model. |
+| D-02 | **Finance → hours reporting only.** No rates, cost, margin, budgets or job titles. Keep time reports (person, project, brand, task, work type, tag), the billable/non-billable split and CSV. | `FIN-*` rows are dropped except the hours parts. `TTL-*` rows are dropped. `MAI-05` (plan budget) and `FIN-13` are dropped. The Finance Manager role has no purpose. |
+| D-03 | **A Reports area with real data** replaces the metrics dashboard. Surveys are dropped. Theming is cut to the tenant logo. The login contact form and `/features` are dropped. | `SRV-*` and `THM-*` rows are dropped, except `THM-06` (logo). `MET-*` rows are reworked into Reports. `AUTH-13`, `AUTH-14` and `EML-13` are dropped. |
+| D-04 | **A Brief is its own record with a lifecycle** (draft → submitted → de-briefed → accepted), and accepting it creates the Project. The Brief owns its attachments, De-Briefer runs and Q&A thread. | `BRF-*` rows are reworked. `BRF-07` (brief identity) is now a real entity. |
+| D-05 | **A Milestone is a dated checkpoint.** Tasks attach to the milestone they must be finished by. Maistro proposes milestones from the brief's dates. Tasks without a milestone are scheduled after all milestone tasks. Maistro's "tracks" are dropped. | `MAI-01`, `MAI-12`, `SCHED-03` and `SCHED-04` are reworked. |
+| D-06 | **Strict brand isolation.** Planners need grants; only Tenant Admin and Superuser see all brands. Brand is required on every brand-owned record and enforced on the server. Brand names are hidden from people without access. The schedule is computed on the server over all work, with brands the viewer can't see shown as anonymous busy blocks. | `BRD-05`, `BRD-06`, `BRD-07`, `SCHED-01` and `TL-22` are reworked. |
+
+### Proposed defaults (to confirm)
+
+"Today" describes InHouse behaviour, verified in the code. The proposal is what BRIEFISH_DESIGN.md currently says.
+
+| ID | Topic | Today (InHouse) | Proposed for Briefish | Rows |
+|---|---|---|---|---|
+| **P-01** | **Roles** *(asked twice without an answer)* | 8 roles plus a per-tenant role × permission matrix: 29 permissions, of which 11 do nothing and 9 are enforced only in the UI | The spec's 5 roles (Briefer, Creator, Planner, Tenant Admin, Superuser), with Policies fixed in code and a capability table in the spec. Viewer, User Manager and Finance Manager are dropped. The matrix editor is dropped. A permission-parity snapshot test is kept. | `ROL-*`, `ADM-03`, `SHELL-11`, `FIN-14` |
+| P-02 | Role-change guards | A user can change their own role (a user_manager can make itself planner); no last-admin guard | Nobody changes their own role; a tenant always keeps ≥1 Tenant Admin | `ROL-02`, `FRB-04` |
+| P-03 | Freelancer | Freelancer creators see only assigned tasks, enforced in the UI only | Same rule, enforced on the server, plus the summary of their tasks' projects. Freelancers count as external for messaging. | `FRB-03`, `TL-22` |
+| P-04 | Internal / external | Internal = everyone except viewer and briefer. External proof reviewers see internal comments. | Internal = non-freelance Creators, Planners and Tenant Admins. External = Briefers, freelancers and link reviewers. Messages and comments can be marked internal-only. | `ROL-09`, `COM-04`, `COM-06`, `PRF-18` |
+| P-05 | Teams | Admin-curated teams that only group Planner Home and reports; `is_lead` is dead | Dropped. Replaced by user tags shared across the tenant, managed by Planners and admins, used for calendar filters and report grouping. | `TEM-*`, `CAL-05` |
+| P-10 | Tenant choice at login | The last tenant is remembered on the server; with no stored choice, the oldest membership is used | People with more than one tenant are asked at every login, with the last-used tenant preselected | `ONB-09` |
+| P-11 | Self-signup role | Domain self-signup creates an active **viewer** | An active **Briefer** after code verification. No approval step. | `ONB-05` |
+| P-12 | Tenant deactivate / delete | `is_active` only hides the tenant from the switcher; tenants can't be deleted; files are never purged | Deactivating blocks entry to the tenant. Deleting is a soft delete with a 30-day purge of data and files. Accounts left with no tenant are closed. | `TEN-07`, `TEN-08`, `STO-06` |
+| P-13 | Passwords | No forgot-password flow, minimum length 6 | Reset by link or code; minimum 10; login rate-limited; the login gate answers the same way whether or not the address has access | `AUTH-02`, `AUTH-10` |
+| P-14 | Impersonation | A one-time login link, plus an in-session "Switch user" that stores admin tokens in sessionStorage; the edge function also allows user_manager | Server-side impersonation only, started from a one-time link (for the private window). Audited, with a banner. Tenant Admins can impersonate non-admins in their own tenant; Superusers can impersonate anyone. | `ACCT-04`, `ACCT-05`, `ACCT-06`, `PPL-10` |
+| P-15 | Removing a user | Remove closes the account by default (email scrubbed, login banned) or, as an option, only revokes the membership | Remove always ends the membership. The account is also closed if there is no other tenant. GDPR erasure is a separate Superuser action. | `ACCT-01`, `ONB-10`, `PPL-11` |
+| P-16 | Profile visibility | `/profile/:id` shows anyone's logins, hours and comments, subject to RLS | Members see a short profile (name, role, skills). The person themselves and admins see the full profile. | `ACCT-07` |
+| P-17 | Home page | Fixed cards plus a per-tenant role × card visibility editor | Fixed per role in code; no editor | `SHELL-10`, `SHELL-11`, `ROL-08` |
+| P-18 | Platform pages | Beta flags, system health and user activity monitors, in-app editable user guide, new-version prompt, demo-data reset, onboarding tours | All dropped. Hosting observability (Pulse/Nightwatch) replaces the monitors. Demo data becomes a dev/demo seeder. | `TEN-09`–`TEN-12`, `SHELL-08`, `SHELL-12`, `SHELL-15`, `OPS-08`–`OPS-15` |
+| P-19 | New-tenant defaults | 18 template files, several for dropped features | Seeders for statuses, work types, skills, project types, sizes, regions, brief template, Task Card layout, working day, proofing sequences and holidays, created in one transaction | `TEN-06`, `CFG-16` |
+| P-20 | De-Briefer as a gate | Advisory score only; Maistro on the task card skips De-Briefer entirely | Maistro is blocked while blocking questions are unanswered, unless a Planner overrides and records why. Questions go to the Briefer in the Brief's thread. The standalone wizard is dropped. | `DBR-04`, `DBR-11` |
+| P-21 | Project fields | Initiatives had status, type, size, region, budget, objective and LIVE date. Brief data sat on the top-level task. | Name, brand, type, size, region, status (active / on hold / completed), owner, requester, description, start, deadline, plus Field Library Project fields, documents and a thread | `INI-02`, `INI-03`, `CFG-10`, `CFG-12` |
+| P-22 | How archiving is stored | `tasks.archived` flag; many other things are hard-deleted | An `archived_at` column on all archivable models (not SoftDeletes). Archiving a project archives its tasks. Configuration options are retired or merged, never deleted. Only the uploader can remove a mistaken file. | `ARC-01`, `OPT-01`, `SUB-04`, `FLD-14` |
+| P-23 | Language of AI output | Hardcoded to English | A tenant "content language" setting, which the Brief can override | `MAI-*`, `DBR-*`, `GW-*` |
+| P-24 | Filter memory | Kept in sessionStorage per browser, lost when the browser closes | Filters in the query string, and the last filters for each list saved per user on the server | `TL-09`, `CAL-04` |
+| P-25 | Task list | Top-level tasks only; a read-only Kanban view; client-side "load more" | A flat list of all tasks with Project and Milestone columns, server-side paging, a per-user column choice. Kanban dropped. | `TL-*` |
+| P-26 | Field system | Three overlapping systems | One Field Library for Brief, Project and Task. Typed tables for options that have meaning (statuses with open/complete/closed/handover flags, work types, sizes, regions, project types). Per-field role permissions, field categories and JSON import/export are dropped. | `FLD-*`, `CFG-*` |
+| P-27 | Maistro output | Writes a JSON plan, which is pushed into subtasks; regenerating overwrites the plan; push hard-deletes stale subtasks | Maistro produces a draft plan (milestones, tasks, estimates, skills, suggested assignees, dependencies, revision rounds). A Planner reviews it, then creates real records. Re-running on an existing project only proposes additions and changes. Nothing with time logged is ever removed. | `MAI-01`, `MAI-03`, `MAI-06`, `MAI-08` |
+| P-28 | AI help on the brief | Paste & auto-fill, meeting transcription, per-field assist, readiness panel, RESEARCH'r panel | Keep paste & auto-fill (from text or a document). The readiness panel is merged into De-Briefer. Everything else is dropped. | `BRF-10`–`BRF-15` |
+| P-29 | Gates, tracks, phase durations | Gates are advisory checklists. Plan tracks group the subtasks. Phase durations per size feed only the initiative phases. | All dropped | `INI-07`, `INI-08`, `INI-15`, `CFG-11`, `MAI-12` |
+| P-30 | Revision phases | Tenant-wide 70% / 20%, measured in working time | Tenant defaults, overridable per task, with the wait in working days. Waits that overrun are flagged. | `SCHED-10` |
+| P-31 | Dependencies | One predecessor per task; a cycle anywhere blanks every schedule | Several predecessors, allowed across projects. Cycles are refused when set. The engine isolates failures to the tasks involved. | `SCHED-05`, `SCHED-06` |
+| P-32 | Fixed start (pin) | A pin, drag-to-pin and drag-to-reassign on Planner Home | Kept (not in the draft spec) | `SCHED-07`, `SCHED-08`, `CAL-06`, `CAL-07` |
+| P-33 | Remaining time and overruns | Remaining = share − registered hours, and an overrun task silently disappears from the schedule | "Time remaining" is entered on the registration screen, per assignee. An overrun is flagged "estimate exceeded" and stays on the schedule (1 h) until someone updates it. | `SCHED-12`, `TIME-02` |
+| P-34 | Working days and holidays | Mon–Fri hard-coded, no holidays, one capacity figure | Working days per tenant, a holiday list per tenant (Danish holidays seeded), capacity per person in hours per day | `SCHED-15`, `CAP-*` |
+| P-35 | Registration prompt | pg_cron every 15 minutes, and a realtime popup only if a browser tab is open | An in-app prompt pushed over websocket at the tenant's prompt time, plus an email reminder once days become overdue. The stopwatch and the manual workload email are dropped. | `TIME-05`, `TIME-10`, `WL-02` |
+| P-36 | Bookings | Daily or weekly recurrence; editing rewrites the past; one-off deletes erase history; multi-attendee bookings can't be created from the UI | Daily or weekly; single-occurrence cancel; editing a series changes the future only; past bookings are never deleted; multiple attendees; a week-grid bulk entry | `BOOK-*` |
+| P-37 | Planner extras | Unassigned-tasks sheet, quick New Task, hide-empty rows, an admin time-tracking report | Keep the unassigned panel and hide-empty. New Task requires a project. The time report moves to Reports. | `CAL-12`, `CAL-13`, `TIME-13` |
+| P-40 | Proof model | Standalone proofs (task link optional), several files per version, brand not enforced | A proof always belongs to a Task and has its brand; one file per version | `PRF-01`, `PRF-26` |
+| P-41 | Proofing sequences | ProofAI "approval flows" can be configured but are never enforced | Tenant proofing sequences, chosen per task and enforced. The number of steps gives the scheduler's revision rounds. | `PRF-21`, `PRF-22` |
+| P-42 | Approval | Any reviewer's click sets the proof status; the last click wins; not tied to a version | Per version and per step, with N approvals needed; the approved version is locked | `PRF-11` |
+| P-43 | External review | A token link; the reviewer sees every comment and can approve | Token link limited to one proof, 30-day expiry, revocable, shows external-visible comments only; approval only where the step allows it | `PRF-12`, `PRF-18` |
+| P-44 | Notifications | Proofing is email-only; nothing is ever pruned; "Clear all" hard-deletes; no preferences | Proof events also go to the bell. Notifications are pruned after 90 days. "Mark all read" deletes nothing. Optional email for direct messages and mentions unread after 15 minutes. | `MSG-*`, `PRF-17` |
+| P-45 | Messaging | Flat task comments with mentions; admin → user messages with no reply | Threads on Brief, Project, Task and proof, with replies, edit/delete of your own messages, and attachments. Two-way direct messages between any members. | `COM-*`, `MSG-05` |
+| P-46 | Email types | About 11 application emails plus auth emails, only 3 using tenant branding | Login code, password reset, invitation (new account), invitation (existing account), proof review request, proof reminder and overdue, message digest, time-registration overdue. All carry the app name and tenant logo. | `EML-*` |
+| P-50 | Credits | Abstract credits, charged only on image and video; a tenant admin can top up their own tenant | Token-based credits per tenant. Only the Superuser grants them. Every LLM call is charged and refused at zero. There is a ledger and per-module usage. Per-user caps are dropped. | `CR-*`, `LLM-09`, `LLM-11` |
+| P-51 | GhostwrAIter scope | Short- and long-form, edit, repurpose, brand check, proofread, drafts, banner preview, send to briefer, 4 languages | Keep short- and long-form, edit, brand check, proofread, drafts, and sending to proofing as a task asset. Drop repurpose and banner preview. Languages: Danish and English. | `GW-*` |
+| P-52 | Brand knowledge model | Three overlapping stores (voice columns, knowledge sections, `brand_fields`) | One brand profile: tone, rules, protected words, examples, knowledge sections and entries, files and imagery. The builder drafts it and a Tenant Admin reviews before saving; it never creates brands. | `BK-*`, `BRD-02` |
+| P-53 | AI access by role | Every member can use every tool | As in the capability table: Briefers get De-Briefer on their own Briefs; GhostwrAIter is for Creators and up; Maistro is for Planners and up; the Brand builder is for Tenant Admins | `AI-11`, `MAI-14` |
+| P-54 | Invited, not yet signed up | A new account is active straight away. An existing account's invitation is pending until accepted. | Shown as "Invited". Can be assigned and scheduled from their start day. | `ONB-02`, `ONB-03`, `PPL-13` |
+| P-55 | Sessions | No idle timeout. Sign-out affects only the current browser. | 8-hour idle timeout with a "log in again" prompt. SSO tenants can turn off passwords. | `AUTH-07`, `AUTH-08` |
+| P-56 | Staffing several people on one plan item | All resources become assignees with an equal split | One Task. % shares come from each person's planned hours. The Planner can split it during review. Assignees are chosen by skill, then brand access, then least forward load. | `MAI-07`, `TA-01` |
+| P-57 | Final files | A `final_files` attachment field on the top-level task | Deliverables are the approved final proof versions; the Project page lists them | `CARD-17` |
+
+## InHouse defects not to carry over
+
+Found while building the inventory. Each one is either designed out of the new spec or listed so that Phase 3 tests for it.
+
+**Security and access**
+
+- `seed_tenant_defaults()` can be called anonymously. `survey-tick` and `proof-feedback-tick` can be triggered with the public anon key (`OPS-07`).
+- Brand is a server-side boundary for tasks only. Proofs, briefs, De-Briefer analyses, transcripts and notifications are filtered by tenant only (`BRD-06`, `PRF-26`). Deleting a brand makes its DAM assets visible to the whole tenant (`BRD-01`).
+- Creators can read every colleague's time registrations and notes (`TIME-14`). `getTimeEntries` reads tenant-wide with the service role (M11, `TIME-15`).
+- Nine "write" permissions exist only in the UI. Task archive has no permission check at all.
+- M2, M5 and the H2 auth hook are still open in the old code (`STO-07`, `OPS-16`, `EML-15`).
+
+**Data integrity**
+
+- The Manage User save is six separate writes. For a user_manager, the rename silently does nothing and brand edits fail after the other writes have landed (`PPL-05`).
+- Rate history: every hour is priced at today's rate, and mixed currencies are summed (`FIN-08`, `FIN-11`). This is moot after D-02.
+- An overrun task disappears from the schedule (`SCHED-12`). Day auto-complete compares registered with scheduled hours, which matches only by coincidence (`TIME-04`).
+- Editing a recurring booking rewrites past occurrences. Deleting a one-off erases history (`BOOK-04`, `BOOK-05`).
+- Sorting the task list orders only the first 50 loaded rows. Link-preset saves are broken. Duration presets are read by nothing.
+
+**Broken references**
+
+- `phase_brief_field_config` and `phase_responsibility_guidelines` don't exist.
+- `task_bookings` was dropped but is still written.
+- `regenerate-summary` is invoked but doesn't exist.
+- `survey-tick` filters on a value that its CHECK constraint forbids.
+
+**Behaviour**
+
+- The task-completed survey emails every briefer in the tenant.
+- The top half of the metrics dashboard is hardcoded data.
+- The AssetBuild'r public approval link is broken end to end.
+
+## Next steps
+
+1. **Review.** The product owner reviews the proposed defaults (especially **P-01**) and the dropped list in BRIEFISH_DESIGN.md. Changes to a P-nn ripple to the rows that cite it.
+2. **Phase 2 foundations,** following the port plan. Hosting (Vapor or Cloud) is still open and affects how AI output streams.
+3. **Phase 3,** domain by domain. Each behaviour spec starts from that domain's inventory rows marked `keep`, `rework` or `new`. The old e2e specs listed in those rows are the acceptance tests to adapt.
