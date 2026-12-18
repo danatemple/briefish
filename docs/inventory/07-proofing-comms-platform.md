@@ -190,6 +190,9 @@ Decision values are those defined in FEATURE_INVENTORY.md: keep / rework / drop 
 | NEW-09 | Refresh button on all views; optional "update waiting" highlight | Static display | Bell is the only live element. `RefreshButton` exists on some pages. No update-waiting signal. | new |
 | NEW-10 | Configurable deployed app name | Briefish design | "In-House" / "In-House.ai" / `tool.in-house.ai` hardcoded in emails, from-name fallback and contact copy. | new |
 | NEW-11 | Proofing window inside the Task Card with URL reflecting the open item | Proofing; URLs | Proof opens in a dialog with no URL from the task card, or on `/tools/proofai?proof=<id>`. | rework |
+| NEW-12 | Platform time zone setting (default Europe/Copenhagen) for platform-level scheduled jobs and System Settings dates | System Management | None. Cron schedules are in UTC in per-environment SQL (OPS-01–OPS-04). | new |
+| NEW-13 | Platform alerts to Superusers: an event per cause, with delivery channels as listeners; v1 channel is email; first cause is AI cost reconciliation deviation (CR-08) | Platform alerts | None. | new |
+| NEW-14 | Notifications as events, with each delivery channel (bell, email, later others) as a listener | Messaging and notifications | Bell rows and emails are written directly by each feature's code. | new |
 
 ## Resolved questions
 

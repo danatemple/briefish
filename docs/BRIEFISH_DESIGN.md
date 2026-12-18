@@ -220,6 +220,7 @@ The app has its own communications module, with Slack-style messaging attached t
 * **Bell.** It shows unread notifications and links to the item, opened at its message thread in the Communication panel. "Mark all read" marks everything as read but deletes nothing. Notifications are pruned after 90 days. **(proposed, P-44)**
 * **Email.** A user can choose, in their Profile's Preferences, to get an email for direct messages and mentions they haven't read within 15 minutes. **(proposed, P-44)**
 * **Live updates.** Only the bell, the Communication panel and the time-registration prompt update live. All other views are static (see [Static display](#static-display)).
+* **Events and channels.** Every notification starts as an application event. Each delivery channel (the bell, email, and later others such as Slack or SMS) is a listener on that event. Adding a channel, or another kind of notification, then doesn't change the code that raises the event. Notifications to tenant members and [platform alerts](#platform-alerts) to Superusers both work this way. More kinds of notification are expected after v1.
 
 ## Teams and user tags
 
@@ -325,12 +326,15 @@ Users also have a "start day", so new users don't have to fill in time records f
 Everything here is Superuser-only and lives in [System Settings](#system-settings), outside any tenant.
 
 * **Tenants.** Create, rename, deactivate, reactivate and delete tenants (see [Tenant Management](#tenant-management)). After creating a tenant, the Superuser enters it and invites its first Tenant Admin.
+* **Platform settings.** The platform time zone (default Europe/Copenhagen). Platform-level scheduled jobs run on it, such as the 04:00 [cost reconciliation](#cost-reconciliation), and dates in System Settings are shown in it. Work inside a tenant uses the tenant's own time zone.
 * **Per-tenant platform settings.** SSO configuration, which catalogue models the tenant may use, and AI credit grants.
-* **AI model catalogue.** Providers, models, API keys and each model's credit weights (see [AI platform](#ai-platform)).
+* **AI model catalogue.** Providers, models, API keys, each model's prices, and the credit markup (see [AI credits and cost](#ai-credits-and-cost)).
+* **AI cost reconciliation.** The daily comparison of computed and provider-reported cost, as a graph of the past N days (see [Cost reconciliation](#cost-reconciliation)).
 * **Entering a tenant.** A Superuser chooses a tenant and then has full tenant rights inside it (see [Onboarding and tenant membership](#onboarding-and-tenant-membership)). Every entry is audited.
 * **Impersonation** of any user (see [User Management](#user-management)).
 * **Accounts.** Look up any account and its memberships, without tenant data. Erase a person's personal data (GDPR). Superusers themselves are created by an artisan command, never in the UI.
 * **Storage.** Set the maximum upload size and see storage use per tenant.
+* **Platform alerts.** Superusers are told about problems the platform detects (below).
 * **Audit log.** Read and filter the audit log (below).
 * **After v1:** Outlook calendar connections (see [OUTLOOK_CALENDAR.md](OUTLOOK_CALENDAR.md#calendar-connections)).
 
@@ -343,12 +347,23 @@ The audit log records security-relevant actions. **(proposed, P-58)**
   * impersonation: link issued, session started and ended
   * a Superuser entering a tenant
   * tenant created, changed, deactivated, deleted or purged
-  * changes to SSO configuration, credit grants, the model catalogue, provider keys and the upload limit
+  * changes to SSO configuration, credit grants, the model catalogue, model prices, the credit markup, provider keys, the upload limit and platform settings
   * role changes, brand-access changes, removing a person, closing an account and GDPR erasure
   * files removed by their uploader
 * **Storage.** Platform events are kept in the landlord database. Events inside a tenant are kept in that tenant's database and go when the tenant is purged.
 * **Append-only.** Nobody can edit or delete entries through the app. Entries are pruned after 2 years.
 * **Who sees it.** Superusers see the whole log in System Settings, filtered by tenant, person, action and date. Tenant Admins see their own tenant's entries, including Superuser entries into it, under Tenant Settings.
+
+## Platform alerts
+
+Platform alerts tell Superusers about problems the platform detects. They are separate from the navbar's [Alert icon](#alert-icon), which shows problems inside a tenant to its Planners and admins.
+
+* **An alert is an event.** Code that detects a problem raises a platform alert event. The event has a cause, a severity, a message, a link to where to look and, where relevant, the tenant. Delivery is done by listeners on the event (see [Messaging and notifications](#messaging-and-notifications)), so a new channel is a new listener.
+* **v1 channel:** an email to every Superuser.
+* **Sent once per occurrence.** If the same cause is detected again for the same subject (for example, the same provider and day), no new alert is sent.
+* **Causes in v1:**
+  * The AI cost reconciliation deviates beyond its threshold (see [Cost reconciliation](#cost-reconciliation)).
+* More causes are expected, e.g. a scheduled job or a tenant provisioning job that failed.
 
 # **Navbar**
 
@@ -430,7 +445,7 @@ A menu on the left lists every per-tenant setting: People, Brands, Domain access
 
 ## System Settings
 
-Superuser only. A menu on the left lists the areas of [System Management](#system-management): Tenants, AI models, Accounts, Storage and Audit log.
+Superuser only. A menu on the left lists the areas of [System Management](#system-management): Tenants, Platform settings, AI models, AI cost, Accounts, Storage and Audit log.
 
 ## Home Page
 
@@ -572,7 +587,7 @@ If a user filters a list by a project or another setting, navigates away and com
 
 * **One gateway service** handles every LLM call. It records who called and for which tenant, checks and deducts credits, applies rate limits, logs token usage and handles errors. There is no general-purpose "run any prompt" endpoint.
 * **Models.** The Superuser maintains a catalogue of providers and models, and the API keys stay at platform level. Each tenant chooses, per module, from the models the Superuser has enabled for it. Providers are reached through Prism (or Laravel's own AI package). The first provider is Gemini, as today. There is no EU data-residency requirement, and tenants don't bring their own API keys.
-* **Credits** are based on tokens and kept per tenant. The Superuser grants them, and every LLM call uses them. Each model in the catalogue has a credit weight per 1,000 input and output tokens. When a tenant runs out, calls are refused with a clear message. A ledger records every grant and every charge. Tenant Admins can see the balance and usage. **(proposed, P-50)**
+* **Credits.** Every LLM call is charged to the tenant in credits, priced from what the call really costs. See [AI credits and cost](#ai-credits-and-cost).
 * **Rate limits** apply per user and per tenant on AI routes.
 * **Streaming.** The app is hosted on Laravel Cloud, which supports streamed responses. De-Briefer, Maistro and GhostwrAIter therefore stream their output straight to the browser. AI work that nobody needs to watch runs as queued jobs, which report back over websockets (Reverb).
 * **Brand context.** Prompts get the brand's configuration and knowledge through a loader that applies the caller's brand access.
@@ -580,6 +595,34 @@ If a user filters a list by a project or another setting, navigates away and com
 * **Maistro staffing.** A work item that needs several people becomes one Task. Each assignee's % share comes from the hours Maistro planned for them. While reviewing the plan, a Planner can split the item into separate Tasks. Suggested assignees must have the skill and access to the brand. Among those, the least-loaded person on the forward schedule is preferred. **(proposed, P-56)**
 * **Tests.** LLM fixtures are recorded and replayed in acceptance tests, so CI never calls a real provider.
 * **Outbound fetches** (e.g. the Brand knowledge builder's website crawl) go through one guarded fetcher. It refuses private addresses and has size limits.
+
+## AI credits and cost
+
+Tenants pay for AI in **credits**, an abstract unit. What a call costs in credits is worked out from what it really costs the platform, so a credit means the same whichever model a tenant uses. Tenants never see costs or the markup. **(proposed, P-50)**
+
+* **Price catalogue.** For each model in the catalogue, the Superuser keeps the provider's published prices in USD:
+  * input, cached-input and cache-write rates per million tokens
+  * the output rate per million tokens (thinking tokens are billed as output)
+  * long-context rates, where a provider charges more above a certain prompt size
+  * separate rates for image, audio or video input, where a model has them
+  * fees per request, e.g. for search grounding
+
+  Each price has an effective date. A price change is a new row, so past calls keep the price they were charged at.
+* **Cost of a call.** When a call ends, the gateway prices the token usage the provider reported with the response, using the rates in effect. It records the tenant, user, module, model, usage, price row, cost in USD and credits charged. If the provider bills a call, it is recorded and charged even when it failed or the user closed the page during a stream.
+* **Credits charged** = cost in USD × markup × credits per USD, rounded up. The markup applies platform-wide, and each model can override it. Only the Superuser sets the markup and the credits-per-USD rate. Changes apply only to later calls.
+* **Balance and overdraft.** A call is allowed while the tenant's balance is above zero. The charge is made when the call ends, so the balance can go slightly below zero. Once it is at or below zero, new calls are refused with a clear message. The next grant pays off the overdraft first. Nothing is reserved or estimated in advance.
+* **Ledger.** Every grant and every charge is a ledger entry. Tenant Admins see the balance and usage per module, in credits. Reports show credit and token usage per module.
+
+### Cost reconciliation
+
+Every day, the computed costs are checked against what the providers report, so the Superuser can see whether the two agree or are drifting apart. **(proposed, P-50)**
+
+* **Daily job.** At 04:00 in the platform time zone (see [System Management](#system-management)), a scheduled job fetches each provider's reported cost per day (for Gemini, from the Google Cloud billing export) and compares it with the total computed cost for the same provider and day. Provider figures arrive late and can still change, so the job also refreshes the previous few days. A day is shown as provisional until its figures settle.
+* **Stored per provider and day:** computed cost, reported cost, the difference in USD and as a percentage, and the USD value of the credits charged, which shows the margin.
+* **Graph.** In System Settings, the Superuser sees a graph per provider of the past N days (30 by default): computed cost against reported cost, and the deviation. Days where the deviation exceeds a threshold the Superuser sets (5% by default) are highlighted. A table under the graph lists the figures for each day.
+* **Alert.** When a day's figures have settled and its deviation exceeds the threshold, a [platform alert](#platform-alerts) is raised. Provisional days don't raise alerts, because provider figures that are late but correct would look like a deviation.
+* **Dedicated provider accounts.** The provider accounts and keys are used only by production Briefish. Development, testing and anything else need their own keys and billing. Otherwise the reported cost includes calls that Briefish never saw.
+* Reconciliation is per provider, not per tenant, because providers report cost per account. A provider with no cost source shows computed figures only.
 
 # **Security baseline**
 
