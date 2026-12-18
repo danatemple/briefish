@@ -498,9 +498,9 @@ Lists always fetch all their content from the backend when they update. If this 
 
 If a Task is opened from the Task list and updated, the list updates when the Task is saved, so that it shows the updated Task.
 
-## Spinner and dimmer
+## Spinners and dimmers
 
-While something is loading, always show a spinner with a dimmer that blocks clicks in the UI. A double-click must never cause a second action.
+While something is loading, always show a spinner with a dimmer that blocks clicks in the UI. A double-click must never cause a second action. The dimmer should not darken the screen, only the spinner should be the visible effect. Dimmers used with modal dialogs should darken the app behind the modal.
 
 ## Archived option
 
