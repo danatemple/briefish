@@ -81,7 +81,7 @@ Rules:
 
 ### How roles and permissions are implemented
 
-Roles and permissions use `spatie/laravel-permission`, with its *teams* feature keyed on the tenant. That way a person's role is per tenant, as the model requires.
+Roles and permissions use `spatie/laravel-permission`, installed in each tenant's database (see [Tenancy](LARAVEL_PORT_PLAN.md#tenancy)). That way a person's role is per tenant, as the model requires, without the package's *teams* feature.
 
 * **Permissions.** Each capability in the table above is one or more named permissions, e.g. `briefs.accept` or `schedule.edit-others`. Permissions and the default role → permission mapping are seeded from code. In v1, tenants have no screen for editing them.
 * **Overrides later.** The package lets a person be given extra permissions directly, on top of their role. Nothing in v1 uses this, but it is how per-user overrides would be added if needed.
@@ -229,7 +229,7 @@ A Superuser manages Tenants: adding, deactivating, deleting and so on. They also
 
 A Tenant Admin manages one tenant and its users. One person may be Tenant Admin in one tenant and have another role in another tenant.
 
-* **Creating a tenant** is one transaction. It creates the tenant and seeds its defaults from the standard tenant template: task statuses, work types, a skill library, project types, project sizes, regions, a brief template, a Task Card layout, the working day, proofing sequences and holidays. If anything fails, nothing is kept.
+* **Creating a tenant** runs as a provisioning job. It creates the tenant's database and seeds its defaults from the standard tenant template: task statuses, work types, a skill library, project types, project sizes, regions, a brief template, a Task Card layout, the working day, proofing sequences and holidays. Nobody can enter the tenant until the job has finished. A failed job can be safely run again.
 * **Deactivating a tenant** stops its members from entering it. Its data is kept.
 * **Deleting a tenant** is a soft delete. Files and data are purged after a 30-day grace period. Accounts with no other membership are closed. **(proposed, P-12)**
 
@@ -293,11 +293,11 @@ A Superuser in effect belongs to every tenant, but all tenant-specific screens r
 
 ## SSO
 
-Some form of corporate SSO, for example Entra ID, will probably be needed. The app should be prepared for this:
+Corporate SSO, starting with Microsoft Entra ID, will be needed. SSO login is not in v1, but the app is prepared for it:
 
-* Accounts are keyed by email, with a separate table of identities that can hold several providers per account.
+* Accounts are keyed by email, with a separate table of identities that can hold several providers per account. An SSO identity is matched on the provider's fixed ids (for Entra, the tenant id and object id), never on email.
 * Each tenant can have an SSO configuration, set by the Superuser.
-* Building an actual SSO provider is not in v1.
+* Entra ID will be integrated with Laravel Socialite (decided 2026-12-18). The technical design and reasoning are in [LARAVEL_PORT_PLAN.md](LARAVEL_PORT_PLAN.md#sso).
 
 ## User Management
 
@@ -553,7 +553,7 @@ If a user filters a list by a project or another setting, navigates away and com
 
 These rules come from InHouse's security work and the port plan:
 
-* The tenant is always worked out on the server from the session, never sent by the client. Every model owned by a tenant has a non-null `tenant_id` and a global scope. Brand-owned models also have a brand scope.
+* The tenant is always resolved on the server: it is read from the URL and checked against the user's memberships, never trusted from request data. Each tenant's data lives in its own database (see [Tenancy](LARAVEL_PORT_PLAN.md#tenancy)), so tenant-owned models need no `tenant_id`. Brand-owned models have a brand scope.
 * A record owned by a tenant can never point at another tenant's record.
 * There is no "service role" equivalent. Background jobs run with an explicit tenant and actor.
 * Files live in private S3 storage and are downloaded through short-lived signed URLs, issued only after a Policy check.

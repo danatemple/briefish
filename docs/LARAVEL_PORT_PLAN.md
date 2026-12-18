@@ -29,6 +29,7 @@ Rebuild the app as a new Laravel + React codebase and move away from the browser
 | File storage | S3 via `Storage` | Replaces the 4 buckets: `dam-assets`, `avatars`, `tenant-logos`, `brand-knowledge`. Tenant files go under a per-tenant prefix. |
 | Realtime | Reverb on Laravel Cloud | Bell, Communication panel and the time-registration prompt. Channel names include the tenant. |
 | Auth | Fortify/Sanctum session auth from the starter kit | Covers password login, OTP/magic link, invitations, admin-created users |
+| SSO | Socialite with `socialiteproviders/microsoft` (OIDC) | Decided 2026-12-18. Entra ID first, not in v1. See [SSO](#sso). |
 | Roles and permissions | `spatie/laravel-permission` in each tenant database | Fixed role → permission seeds. Direct per-user permissions are available for later overrides. Its tables live in the tenant database, so its teams feature isn't needed, but its cache needs a tenant prefix. Superuser is a flag on the landlord user plus `Gate::before`. Spatie is the preferred source for third-party packages. |
 | Impersonation | Server side, e.g. `lab404/laravel-impersonate` | No admin tokens in the browser (closes M4) |
 | LLM calls | Prism, or Laravel's own AI package if it's mature enough at build time | Behind one service that handles credit accounting and rate limiting |
@@ -70,13 +71,57 @@ The old app uses Supabase for Auth, Storage, Realtime, edge functions, PostgREST
 | Landlord database | Tenant database |
 |---|---|
 | tenants and their database credentials | members: role, title, freelancer flag, copy of name and avatar |
-| users and authentication | teams, brands, per-user brand access |
+| users and authentication, SSO connections and identities | teams, brands, per-user brand access |
 | which tenants each user may enter | tasks, initiatives, phases and the rest of the domain |
 | super-admin role, impersonation audit | credit wallet and ledger |
 | sessions, failed jobs, job batches, login events | tenant configuration, notifications |
 | platform reference data (`llm_models` …) | package tables (permissions, media, activity log) |
 
 The decisions this leaves open are listed under [Phase 2: Decide up front](#decide-up-front).
+
+## SSO
+
+*Decided 2026-12-18.*
+
+Microsoft Entra ID is the first SSO provider. It is integrated with **Laravel Socialite and the `socialiteproviders/microsoft` driver**, using OpenID Connect on Entra's v2.0 endpoint. SSO is not in v1, but auth and the landlord schema are built so it can be added without rework.
+
+### Why
+
+- It is the most widely used route, and the driver is actively maintained. It validates the ID token and exposes its claims, roles and groups.
+- It sits alongside Fortify. Users, sessions, code and password login stay in the app, and nothing changes for tenants without SSO.
+- There are no per-connection fees. With tens of tenants, a hosted provider that charges per SSO connection costs more than the small amount of code it saves.
+
+### Alternatives considered
+
+- **WorkOS AuthKit**, Laravel's official starter-kit variant. The strongest hosted option: SAML and OIDC for every major identity provider, a portal where customer IT sets up the connection, and SCIM directory sync. But it replaces Fortify, keeps users and sessions outside the app, and costs about $125 per connection per month. Worth another look if many customers need providers other than Entra, or need SCIM.
+- **SAML** (`scaler-tech/laravel-saml2`, the maintained fork of `24slides/laravel-saml2`). Entra supports OIDC natively, which is simpler. Keep it for a customer whose identity provider only does SAML.
+
+### Design
+
+- **One multi-tenant app registration** in the agency's own Entra tenant, using the `organizations` authority. Each customer's Entra admin grants admin consent once, so no per-customer secrets are stored. A customer that insists on its own registration can have its client id and secret on its connection instead.
+- **Landlord tables:**
+  - `sso_connections`: the Briefish tenant, the Entra tenant id (`tid`), the email domains it covers, and whether SSO is enforced for them. Set by the Superuser.
+  - `user_identities`: provider, `tid` and `oid`, pointing at a landlord user. This is the design's "table of identities".
+- **Login.** Email first, as in the design. If the email's domain belongs to a connection, redirect to Entra with `login_hint` and `domain_hint`. Otherwise offer the code or password. After the callback, Laravel's normal session takes over and tenant selection works as usual.
+- **Callback checks:**
+  - `validate_id_token` is on, so an unknown signing key fails the login instead of silently dropping the claims
+  - `tid` must belong to a configured connection, because the `organizations` endpoint accepts any Entra tenant
+  - the user is found by `tid` + `oid`, never by email
+
+### Identity rules
+
+Entra's `email` and `preferred_username` claims can be changed by users and aren't verified, and Microsoft says never to use them for authorization. Taking over an account by putting someone else's email on a user in an attacker-controlled Entra tenant ("nOAuth") still worked against real SaaS apps in 2025.
+
+- A first SSO login links to an existing account by email only when the token's `tid` is the connection that owns that email's domain. Optionally also require the `xms_edov` claim (email domain verified by the Entra tenant).
+- Guest users in a customer's Entra tenant are separate identities, as Microsoft advises.
+- Pest tests cover: an unknown `tid` is refused, and a matching email from the wrong `tid` neither logs in nor links.
+
+### Open questions for when SSO is built
+
+- **Enforce by email domain or by membership.** P-55 lets a tenant turn off password login for its members. A user can belong to several tenants, so enforcing per email domain, through the connection, is cleaner.
+- **Just-in-time joining.** Whether a first SSO login from a covered domain joins the tenant as Briefer, as domain self-signup does.
+- **Roles from Entra.** v1 keeps roles in Briefish. Mapping Entra app roles or groups can come later; the driver already exposes both.
+- **Deprovisioning.** Without SCIM, someone removed in Entra can no longer log in, but their Briefish membership stays until an admin removes it.
 
 ## Phase 0: Local reference environment
 
@@ -212,3 +257,4 @@ Open items from `SECURITY_REMEDIATION_PLAN.md`, and how the new design handles e
 - whether Laravel Cloud allows a Postgres role per tenant
 - LLM library
 - whether any client other than the browser app is planned (Inertia vs. API)
+- SSO details, when it's built: see [Open questions for when SSO is built](#open-questions-for-when-sso-is-built)
