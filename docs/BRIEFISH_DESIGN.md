@@ -16,7 +16,7 @@ NOTE: "Briefish" is the development name, not the final marketing name. A config
 |---|---|---|
 | Work model | Briefs, Projects, Milestones, Tasks | Initiatives, phases, gates, the task/subtask hierarchy |
 | AI | De-Briefer, Maistro (which absorbs the old Team Advisor and Task forecast), GhostwrAIter, Brand knowledge builder | Image and video generation, AssetBuild'r, DAM, RESEARCH'r, PredictAI, SearchDog, the LaunchPad hub, the generic "run any prompt" module |
-| Scheduling | Fluid scheduler, calendars, bookings (unassignable time), project Gantt | Outlook/Graph calendar sync (feasibility study once there is real customer engagement) |
+| Scheduling | Fluid scheduler, calendars, bookings (unassignable time), project Gantt | Outlook calendar sync (planned after v1, see [OUTLOOK_CALENDAR.md](OUTLOOK_CALENDAR.md)) |
 | Time | Time registration, hours reporting (billable/non-billable) | Rates, cost, margin, budgets, job titles, the Finance area |
 | Review | Proofing with versions, annotations, sequences and external review links | AI proof-checking as a separate tool (GhostwrAIter's proofread stays) |
 | Communication | Messaging threads on items, direct messages, notification bell, email notifications | Surveys |
@@ -169,6 +169,7 @@ Features:
   * A manager can fill in a Creator's fixed items for the week in one go, using a week grid.
   * Cancelling one occurrence of a repeating booking leaves the others alone. Editing a series changes only the future occurrences.
   * Past bookings are never deleted, because time registrations refer to them.
+  * After v1, Outlook free/busy time will be read in and treated like bookings (see [OUTLOOK_CALENDAR.md](OUTLOOK_CALENDAR.md)). So that it slots in later, the v1 engine takes unavailable time as generic intervals per person, not by reading bookings directly.
 * **Fixed start ("pin").** A Planner can pin a task to start no earlier than a set time, by dragging it on the calendar or in the task card. Pinned tasks are placed first. **(proposed, P-32)**
 * **Time remaining, not percent complete.** Estimates are corrected by entering how much time is left. The default is the last figure for time left minus the hours registered since. A task that runs over its estimate is never quietly dropped from the schedule. It stays on the schedule, flagged "estimate exceeded", with 1 hour left, until someone enters a new figure for time left or closes it. **(proposed, P-33)**
 * **Close link to time registration,** so that people actually use it. The registration screen first suggests the tasks that were scheduled for the day just finished. If the person did the work they were scheduled for, it's a one-click operation. Flagging "estimate exceeded" or "unscheduled work came up" for the Planner is easy.
@@ -619,4 +620,4 @@ No product-level decisions are still open. The proposed defaults marked P-nn sti
 
 Deferred:
 
-* **Outlook/Graph calendar sync** will get a feasibility study once there is real customer engagement. The bookings model is designed so that sync can be added later.
+* **Outlook calendar sync** is planned for after v1. The spec and build plan are in [OUTLOOK_CALENDAR.md](OUTLOOK_CALENDAR.md). Building it starts with a short spike on a Microsoft 365 developer tenant.
