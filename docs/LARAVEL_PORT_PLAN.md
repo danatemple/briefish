@@ -20,19 +20,21 @@ Rebuild the app as a new Laravel + React codebase and move away from the browser
 | Backend | Laravel (latest) | Larastan at a high level from the first commit |
 | Frontend | React + TypeScript via Inertia | The official React starter kit uses shadcn, so `components/ui` and the pure logic in `src/lib` carry over. Use a separate Sanctum API only if a non-browser client is planned. |
 | Types | `strict` TypeScript, `spatie/laravel-data` + `typescript-transformer`, Wayfinder | Generated TS types for page props and DTOs, and typed routes. The type checker is the main safety net for LLM-written code. |
-| Database | Postgres: RDS/Aurora on Vapor, or Laravel Cloud Postgres | Decided together with hosting |
-| Queues | SQS on Vapor, or Cloud workers | Replaces edge functions doing background work |
+| Hosting | Laravel Cloud | Decided 2026-12-18. Supports streamed responses and long-running processes, so LLM output streams directly. |
+| Database | Laravel Cloud Postgres | |
+| Queues | Laravel Cloud queue workers | Replaces edge functions doing background work |
 | Scheduler | Laravel scheduler | Replaces the 3 `pg_cron` jobs and the `pg_net` calls |
 | File storage | S3 via `Storage` | Replaces the 4 buckets: `dam-assets`, `avatars`, `tenant-logos`, `brand-knowledge` |
-| Realtime | Pusher/Ably on Vapor, or Reverb on Cloud | Used in only 2 places in the old app |
+| Realtime | Reverb on Laravel Cloud | Bell, Communication panel and the time-registration prompt |
 | Auth | Fortify/Sanctum session auth from the starter kit | Covers password login, OTP/magic link, invitations, admin-created users |
+| Roles and permissions | `spatie/laravel-permission` with teams keyed on the tenant | Fixed role → permission seeds. Direct per-user permissions are available for later overrides. Superuser is an account flag plus `Gate::before`. Spatie is the preferred source for third-party packages. |
 | Impersonation | Server side, e.g. `lab404/laravel-impersonate` | No admin tokens in the browser (closes M4) |
 | LLM calls | Prism, or Laravel's own AI package if it's mature enough at build time | Behind one service that handles credit accounting and rate limiting |
 | Tests | Pest against local Postgres (Sail/Docker), Playwright for acceptance | |
 
 ## Supabase
 
-The old app uses Supabase for Auth, Storage, Realtime, edge functions, PostgREST and JWT-based RLS. The new architecture replaces every one of those, which leaves only managed Postgres. That is better served by RDS/Aurora inside the Vapor VPC (Vapor can create an RDS Proxy, which solves Lambda connection pooling) or by Laravel Cloud's Postgres. Supabase stays only as the old app's local reference environment.
+The old app uses Supabase for Auth, Storage, Realtime, edge functions, PostgREST and JWT-based RLS. The new architecture replaces every one of those, which leaves only managed Postgres. Laravel Cloud's Postgres serves that better. Supabase stays only as the old app's local reference environment.
 
 ## Phase 0: Local reference environment
 
@@ -75,10 +77,10 @@ Features won't map 1:1, and that's expected. The inventory exists so that droppi
 
 | Decision | Options | Why it matters early |
 |---|---|---|
-| Hosting | Vapor or Laravel Cloud | Vapor sits behind API Gateway, which buffers responses and times out at about 30 s, so LLM output can't stream directly. The old app streams in Debrief/Debriefer (`_shared/llm/sse.ts`). On Vapor, LLM work runs as queued jobs and pushes results via Pusher/Ably. Cloud supports streaming and long-running processes. Check the current state of both before choosing. |
+| Hosting | **Decided: Laravel Cloud** (2026-12-18) | Background: Vapor sits behind API Gateway, which buffers responses and times out at about 30 s, so LLM output can't stream directly. The old app streams in Debrief/Debriefer (`_shared/llm/sse.ts`). On Vapor, LLM work runs as queued jobs and pushes results via Pusher/Ably. Cloud supports streaming and long-running processes. Check the current state of both before choosing. |
 | Inertia or API | Inertia unless a non-browser client is planned | Shapes every controller and page |
 | RLS underneath the app | App-only (recommended) or RLS as a second layer | With one database role, RLS only works if each request sets a tenant id with `set_config(..., true)` inside a transaction, which complicates pooling. Start app-only, keep it well tested, and revisit later if needed. |
-| Realtime provider | Follows hosting | Small surface area |
+| Realtime provider | **Decided: Reverb** | Follows from Laravel Cloud |
 | LLM library | Prism or Laravel's AI package | One gateway service either way (see `LLM_GATEWAY.md` for the old design) |
 
 ### Build
@@ -89,7 +91,7 @@ Features won't map 1:1, and that's expected. The inventory exists so that droppi
    - a `BelongsToTenant` trait with a global scope, applied to every tenant-owned model
    - tenant resolved on the server from the session, never supplied by the client
    - super-admin platform scope and impersonation
-4. **Permissions.** Roles, permissions and feature flags as Policies and Gates, exposed to the frontend as a permission list for a `useCan()` equivalent.
+4. **Permissions.** Roles and permissions with `spatie/laravel-permission` (teams = tenant), Policies and Gates, exposed to the frontend as a permission list for a `useCan()` equivalent.
 5. **Tenant setup.** The tenant template becomes seeders that run inside a single transaction when a tenant is created.
 6. **Isolation tests.** Rebuild the 28-table tenant-isolation suite in Pest, including impersonation, and add a test that fails if a tenant-owned model lacks the scope.
 
@@ -144,8 +146,6 @@ Open items from `SECURITY_REMEDIATION_PLAN.md`, and how the new design handles e
 
 ## Open decisions
 
-- Vapor or Laravel Cloud (mainly driven by LLM streaming)
 - whether to add RLS as a second layer under the app-level tenant scope
 - LLM library
-- realtime provider
 - whether any client other than the browser app is planned (Inertia vs. API)

@@ -52,6 +52,8 @@ When a row's decision rests on a proposed default (P-nn), the row cites it. If t
 | D-03 | **A Reports area with real data** replaces the metrics dashboard. Surveys are dropped. Theming is cut to the tenant logo. The login contact form and `/features` are dropped. | `SRV-*` and `THM-*` rows are dropped, except `THM-06` (logo). `MET-*` rows are reworked into Reports. `AUTH-13`, `AUTH-14` and `EML-13` are dropped. |
 | D-04 | **A Brief is its own record with a lifecycle** (draft → submitted → de-briefed → accepted), and accepting it creates the Project. The Brief owns its attachments, De-Briefer runs and Q&A thread. | `BRF-*` rows are reworked. `BRF-07` (brief identity) is now a real entity. |
 | D-05 | **A Milestone is a dated checkpoint.** Tasks attach to the milestone they must be finished by. Maistro proposes milestones from the brief's dates. Tasks without a milestone are scheduled after all milestone tasks. Maistro's "tracks" are dropped. | `MAI-01`, `MAI-12`, `SCHED-03` and `SCHED-04` are reworked. |
+| D-07 | **Roles:** Briefer, Creator, Planner, Tenant Admin, Superuser. Viewer, User Manager and Finance Manager are dropped. The roles use `spatie/laravel-permission` with teams keyed on the tenant. Permissions and the role → permission mapping are seeded from code, with no tenant editor in v1. The package's direct per-user permissions are left available for later overrides. Superuser is a flag on the account plus a `Gate::before`, not a spatie role. A permission-parity snapshot test is kept. *(2026-12-18)* | `ROL-*` rows are reworked onto spatie. `ADM-03` and `ROL-05` (the matrix editor) are dropped. `SHELL-11` and `FIN-14` are dropped. |
+| D-08 | **Platform:** hosted on Laravel Cloud (Postgres, queue workers, Reverb; AI output streams directly). No EU data-residency requirement and no customer API keys. Outlook/Graph sync waits for a feasibility study once there is real customer engagement. The calendar scrolls sideways beyond 10 tasks per screen width, as a starting value. *(2026-12-18)* | `LLM-07`, `LLM-10`, `DBR-07`, `BOOK-01`, `NEW-10` (calendar) |
 | D-06 | **Strict brand isolation.** Planners need grants; only Tenant Admin and Superuser see all brands. Brand is required on every brand-owned record and enforced on the server. Brand names are hidden from people without access. The schedule is computed on the server over all work, with brands the viewer can't see shown as anonymous busy blocks. | `BRD-05`, `BRD-06`, `BRD-07`, `SCHED-01` and `TL-22` are reworked. |
 
 ### Proposed defaults (to confirm)
@@ -60,7 +62,6 @@ When a row's decision rests on a proposed default (P-nn), the row cites it. If t
 
 | ID | Topic | Today (InHouse) | Proposed for Briefish | Rows |
 |---|---|---|---|---|
-| **P-01** | **Roles** *(asked twice without an answer)* | 8 roles plus a per-tenant role × permission matrix: 29 permissions, of which 11 do nothing and 9 are enforced only in the UI | The spec's 5 roles (Briefer, Creator, Planner, Tenant Admin, Superuser), with Policies fixed in code and a capability table in the spec. Viewer, User Manager and Finance Manager are dropped. The matrix editor is dropped. A permission-parity snapshot test is kept. | `ROL-*`, `ADM-03`, `SHELL-11`, `FIN-14` |
 | P-02 | Role-change guards | A user can change their own role (a user_manager can make itself planner); no last-admin guard | Nobody changes their own role; a tenant always keeps ≥1 Tenant Admin | `ROL-02`, `FRB-04` |
 | P-03 | Freelancer | Freelancer creators see only assigned tasks, enforced in the UI only | Same rule, enforced on the server, plus the summary of their tasks' projects. Freelancers count as external for messaging. | `FRB-03`, `TL-22` |
 | P-04 | Internal / external | Internal = everyone except viewer and briefer. External proof reviewers see internal comments. | Internal = non-freelance Creators, Planners and Tenant Admins. External = Briefers, freelancers and link reviewers. Messages and comments can be marked internal-only. | `ROL-09`, `COM-04`, `COM-06`, `PRF-18` |
@@ -144,6 +145,6 @@ Found while building the inventory. Each one is either designed out of the new s
 
 ## Next steps
 
-1. **Review.** The product owner reviews the proposed defaults (especially **P-01**) and the dropped list in BRIEFISH_DESIGN.md. Changes to a P-nn ripple to the rows that cite it.
-2. **Phase 2 foundations,** following the port plan. Hosting (Vapor or Cloud) is still open and affects how AI output streams.
+1. **Review.** The product owner reviews the remaining proposed defaults (P-02 onwards) and the dropped list in BRIEFISH_DESIGN.md. Changes to a P-nn ripple to the rows that cite it.
+2. **Phase 2 foundations,** following the port plan, on Laravel Cloud (D-08).
 3. **Phase 3,** domain by domain. Each behaviour spec starts from that domain's inventory rows marked `keep`, `rework` or `new`. The old e2e specs listed in those rows are the acceptance tests to adapt.

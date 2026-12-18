@@ -16,7 +16,7 @@ NOTE: "Briefish" is the development name, not the final marketing name. A config
 |---|---|---|
 | Work model | Briefs, Projects, Milestones, Tasks | Initiatives, phases, gates, the task/subtask hierarchy |
 | AI | De-Briefer, Maistro (which absorbs the old Team Advisor and Task forecast), GhostwrAIter, Brand knowledge builder | Image and video generation, AssetBuild'r, DAM, RESEARCH'r, PredictAI, SearchDog, the LaunchPad hub, the generic "run any prompt" module |
-| Scheduling | Fluid scheduler, calendars, bookings (unassignable time), project Gantt | Outlook/Graph calendar sync (later) |
+| Scheduling | Fluid scheduler, calendars, bookings (unassignable time), project Gantt | Outlook/Graph calendar sync (feasibility study once there is real customer engagement) |
 | Time | Time registration, hours reporting (billable/non-billable) | Rates, cost, margin, budgets, job titles, the Finance area |
 | Review | Proofing with versions, annotations, sequences and external review links | AI proof-checking as a separate tool (GhostwrAIter's proofread stays) |
 | Communication | Messaging threads on items, direct messages, notification bell, email notifications | Surveys |
@@ -30,7 +30,7 @@ Some aspects of how the tool is used are specific to it.
 
 ## Customer and agency roles
 
-Both agency staff and customer staff use the tool. Every person has exactly one role in each tenant they belong to. **(proposed, P-01)**: the five roles below, with their permissions fixed in code rather than editable per tenant.
+Both agency staff and customer staff use the tool. Every person has exactly one role in each tenant they belong to. There are five roles:
 
 * **Briefer**: a customer role. Submits a "brief", i.e. a project description.
 * **Creator**: a customer role that does the actual creative work. A Creator can also be tagged as a "freelancer", meaning not a direct employee of the customer.
@@ -40,7 +40,7 @@ Both agency staff and customer staff use the tool. Every person has exactly one 
 
 The old app had three more roles: Viewer, User Manager and Finance Manager. They are not carried over. Viewer's read-only access is covered by Briefer. User Manager's job belongs to Tenant Admin. Finance Manager has no purpose now that finance is out of scope.
 
-### What each role can do (proposed, P-01)
+### What each role can do
 
 "Granted brands" means the brands the person has been given access to (see [Brands](#brands)).
 
@@ -78,6 +78,17 @@ Rules:
 * Every permission is enforced on the server. The frontend only hides what the server would refuse anyway.
 * Nobody can change their own role. Every tenant must keep at least one active Tenant Admin, and the platform at least one Superuser. Superusers are created by an artisan command, not through the UI. InHouse's hardcoded "protected owner" account is not carried over. **(proposed, P-02)**
 * Changing a role, removing a person and editing brand access are each a single all-or-nothing operation.
+
+### How roles and permissions are implemented
+
+Roles and permissions use `spatie/laravel-permission`, with its *teams* feature keyed on the tenant. That way a person's role is per tenant, as the model requires.
+
+* **Permissions.** Each capability in the table above is one or more named permissions, e.g. `briefs.accept` or `schedule.edit-others`. Permissions and the default role → permission mapping are seeded from code. In v1, tenants have no screen for editing them.
+* **Overrides later.** The package lets a person be given extra permissions directly, on top of their role. Nothing in v1 uses this, but it is how per-user overrides would be added if needed.
+* **Policies.** Policies check the named permission first. They then apply the rules a permission alone can't express: brand access, freelancer scope, "own task", "own brief".
+* **Superuser** is not a spatie role. It is a flag on the user account, because a Superuser belongs to no tenant. A `Gate::before` grants a Superuser every permission. Tenant and brand scopes still apply, so a Superuser acts only inside the tenant they have chosen. System Settings checks the flag.
+* **Frontend.** The permissions for the current tenant are passed to the frontend as a list, for a `useCan()` helper that only shows or hides UI.
+* **Tests.** A permission-parity snapshot test records the exact permission set for each role, so that widening a grant always shows up as a reviewable change.
 
 ### Freelancers
 
@@ -414,7 +425,7 @@ Navigating in time:
 * Back or forward by one frame or one day.
 * An option to show or hide weekends.
 
-If the screen width holds more than N (TBD) tasks, the view scrolls sideways.
+If more than 10 tasks would be shown across the screen width, the view scrolls sideways. The limit of 10 is a starting value and can be tuned.
 
 A Creator sees only their own calendar.
 
@@ -528,10 +539,10 @@ If a user filters a list by a project or another setting, navigates away and com
 # **AI platform**
 
 * **One gateway service** handles every LLM call. It records who called and for which tenant, checks and deducts credits, applies rate limits, logs token usage and handles errors. There is no general-purpose "run any prompt" endpoint.
-* **Models.** The Superuser maintains a catalogue of providers and models, and the API keys stay at platform level. Each tenant chooses, per module, from the models the Superuser has enabled for it. Providers are reached through Prism (or Laravel's own AI package). The first provider is Gemini, as today. Whether EU data residency is required is still open (see [Open decisions](#open-decisions)).
+* **Models.** The Superuser maintains a catalogue of providers and models, and the API keys stay at platform level. Each tenant chooses, per module, from the models the Superuser has enabled for it. Providers are reached through Prism (or Laravel's own AI package). The first provider is Gemini, as today. There is no EU data-residency requirement, and tenants don't bring their own API keys.
 * **Credits** are based on tokens and kept per tenant. The Superuser grants them, and every LLM call uses them. Each model in the catalogue has a credit weight per 1,000 input and output tokens. When a tenant runs out, calls are refused with a clear message. A ledger records every grant and every charge. Tenant Admins can see the balance and usage. **(proposed, P-50)**
 * **Rate limits** apply per user and per tenant on AI routes.
-* **Long outputs** run as queued jobs and stream to the browser while they generate: through a streamed response if the hosting supports it, otherwise in steps over websockets.
+* **Streaming.** The app is hosted on Laravel Cloud, which supports streamed responses. De-Briefer, Maistro and GhostwrAIter therefore stream their output straight to the browser. AI work that nobody needs to watch runs as queued jobs, which report back over websockets (Reverb).
 * **Brand context.** Prompts get the brand's configuration and knowledge through a loader that applies the caller's brand access.
 * **Language.** AI output uses the tenant's content language unless the Brief says otherwise.
 * **Maistro staffing.** A work item that needs several people becomes one Task. Each assignee's % share comes from the hours Maistro planned for them. While reviewing the plan, a Planner can split the item into separate Tasks. Suggested assignees must have the skill and access to the brand. Among those, the least-loaded person on the forward schedule is preferred. **(proposed, P-56)**
@@ -604,8 +615,8 @@ These InHouse features are not included:
 
 These still need deciding. Each one has a proposed default in the decision register.
 
-* **P-01 Roles:** confirm the five roles with permissions fixed in code, and that Viewer, User Manager and Finance Manager are dropped.
-* **AI data residency:** do EU customers need an EU-hosted LLM endpoint, or is any provider acceptable? Do tenants ever bring their own API keys?
-* **Hosting:** Vapor or Laravel Cloud. This mainly affects how AI output is streamed. See the port plan.
-* **Outlook/Graph calendar sync:** it's out of v1, but when should it come? The bookings model is designed so it can be added later.
-* **Calendar overflow:** the value of "N tasks per screen width" that triggers sideways scrolling.
+No product-level decisions are still open. The proposed defaults marked P-nn still need review; they are listed in the [decision register](FEATURE_INVENTORY.md#decision-register). Open technical decisions are in [LARAVEL_PORT_PLAN.md](LARAVEL_PORT_PLAN.md#open-decisions).
+
+Deferred:
+
+* **Outlook/Graph calendar sync** will get a feasibility study once there is real customer engagement. The bookings model is designed so that sync can be added later.

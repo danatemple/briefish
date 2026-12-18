@@ -62,7 +62,7 @@ Decision key: keep / rework / drop / new / n/a (see FEATURE_INVENTORY.md). "(jud
 | AI-08 | Admin "AI Modules" shell | admin menu (user/adminMenuContents) | `pages/admin/ToolsSettings.tsx` (`/admin/ai-modules/<tool>`), Admin tab perm `manage_tenant_settings` | rework | Tenant Settings | Sidebar entries: Access, GhostwrAIter (BrandVoice + Prompts), De-Briefer, mAIstro, RecAIll, ProofAI, PredictAI, Image, Video, AssetBuild'r, Surveys, and "Shared AI" (a "coming soon" placeholder). An unknown slug falls back to Access. |
 | AI-09 | Per-tenant assistant prompt and model config | (via 05) | `ai_assistant_config` (assistant_type, prompt_template, model, version_name), `hooks/useAIAssistant.ts`, `pages/admin/assistantConfigGate.tsx`, `lib/assistantConfigGate.ts` | rework | Tenant configuration | Used by `debrief`, `debrief_assistant`, `maistro` and `balance_workload`; see 05. The gate renders "pick a tenant" for a super admin who is not inside a tenant. This is a second, separate per-tenant AI-config table alongside `ai_module_settings`. |
 | AI-10 | Tool-to-tool handoff and "Back to task" | none | `lib/proofai/handoff.ts` (sessionStorage `inhouse.tool-handoff.v1`), `lib/taskReturn.ts`, `components/task-return/TaskReturnPill.tsx` | drop (judgement) | — | A single payload passes between tools (text, brand, task, language, protected words). The pill shows on `/tools/*` while a return is set. Without a hub, tools open from the Brief, Task or Brand they act on. |
-| AI-11 | AI access control | none | none: no AI permissions in `permissionCatalog.ts`; `allowed_roles` unused | new (P-53) | What each role can do (proposed, P-01) | Any member, including briefers (customer staff), can run every tool and spend credits. |
+| AI-11 | AI access control | none | none: no AI permissions in `permissionCatalog.ts`; `allowed_roles` unused | new (P-53) | What each role can do | Any member, including briefers (customer staff), can run every tool and spend credits. |
 
 ### GhostwrAIter
 
@@ -224,7 +224,7 @@ There are **three overlapping stores**: (a) brand-voice columns on `brands` plus
 1. Which tools are in v1 → D-01
 2. Fold Task forecast and Team-AdvAisor into Maistro → D-01
 3. One brand-knowledge model, and which AI helpers stay → P-52
-4. LLM provider and keys → `AI platform` (Prism, platform-level keys, Superuser catalogue, tenants choose per module); **still open**: EU data residency and whether tenants bring their own keys (BRIEFISH_DESIGN.md, Open decisions)
+4. LLM provider and keys → `AI platform` (Prism, platform-level keys, Superuser catalogue, tenants choose per module); no EU data residency and no customer keys → D-08
 5. Credits (metering, who grants, enforcement, per-user caps, balance badge) → P-50
 6. GhostwrAIter scope for v1 → P-51 (with P-23 for languages)
 7. AI access by role → P-53
