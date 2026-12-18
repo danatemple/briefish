@@ -109,6 +109,7 @@ When a row's decision rests on a proposed default (P-nn), the row cites it. If t
 | P-55 | Sessions | No idle timeout. Sign-out affects only the current browser. | 8-hour idle timeout with a "log in again" prompt. SSO tenants can turn off passwords. | `AUTH-07`, `AUTH-08` |
 | P-56 | Staffing several people on one plan item | All resources become assignees with an equal split | One Task. % shares come from each person's planned hours. The Planner can split it during review. Assignees are chosen by skill, then brand access, then least forward load. | `MAI-07`, `TA-01` |
 | P-57 | Final files | A `final_files` attachment field on the top-level task | Deliverables are the approved final proof versions; the Project page lists them | `CARD-17` |
+| P-58 | Audit log | Only impersonation and login-link attempts are logged (`impersonation_audit_log`), with no UI to read it. Superuser tenant switching isn't logged, despite the docs. | One append-only audit log covering impersonation, tenant entry, tenant lifecycle, platform settings, role and brand-access changes, removals, GDPR erasure and file removal. Platform events in the landlord database, tenant events in the tenant database. Pruned after 2 years. Superusers see all of it; Tenant Admins see their own tenant's entries. | `ACCT-06`, `TEN-03` |
 
 ## InHouse defects not to carry over
 

@@ -69,6 +69,7 @@ The old app had three more roles: Viewer, User Manager and Finance Manager. They
 | Tenant settings, including running the Brand knowledge builder | – | – | – | ✓ | ✓ |
 | Log in as another user | – | – | – | ✓ (non-admins in own tenant) | ✓ |
 | See all brands without grants | – | – | – | ✓ | ✓ |
+| Audit log | – | – | – | own tenant | ✓ |
 | System settings | – | – | – | – | ✓ |
 
 \* A Superuser has these rights only inside a tenant they have chosen (see [Onboarding and tenant membership](#onboarding-and-tenant-membership)).
@@ -319,6 +320,36 @@ Actions on a user:
 
 Users also have a "start day", so new users don't have to fill in time records for days before it. The admin can change it, for example to "mark everything before today as done".
 
+# **System Management**
+
+Everything here is Superuser-only and lives in [System Settings](#system-settings), outside any tenant.
+
+* **Tenants.** Create, rename, deactivate, reactivate and delete tenants (see [Tenant Management](#tenant-management)). After creating a tenant, the Superuser enters it and invites its first Tenant Admin.
+* **Per-tenant platform settings.** SSO configuration, which catalogue models the tenant may use, and AI credit grants.
+* **AI model catalogue.** Providers, models, API keys and each model's credit weights (see [AI platform](#ai-platform)).
+* **Entering a tenant.** A Superuser chooses a tenant and then has full tenant rights inside it (see [Onboarding and tenant membership](#onboarding-and-tenant-membership)). Every entry is audited.
+* **Impersonation** of any user (see [User Management](#user-management)).
+* **Accounts.** Look up any account and its memberships, without tenant data. Erase a person's personal data (GDPR). Superusers themselves are created by an artisan command, never in the UI.
+* **Storage.** Set the maximum upload size and see storage use per tenant.
+* **Audit log.** Read and filter the audit log (below).
+* **After v1:** Outlook calendar connections (see [OUTLOOK_CALENDAR.md](OUTLOOK_CALENDAR.md#calendar-connections)).
+
+## Audit log
+
+The audit log records security-relevant actions. **(proposed, P-58)**
+
+* **Entry.** Who did it (and, while impersonating, the real person behind it), what, in which tenant, on which record, when, from which IP address, and whether it succeeded. Refused attempts are logged too.
+* **What is logged:**
+  * impersonation: link issued, session started and ended
+  * a Superuser entering a tenant
+  * tenant created, changed, deactivated, deleted or purged
+  * changes to SSO configuration, credit grants, the model catalogue, provider keys and the upload limit
+  * role changes, brand-access changes, removing a person, closing an account and GDPR erasure
+  * files removed by their uploader
+* **Storage.** Platform events are kept in the landlord database. Events inside a tenant are kept in that tenant's database and go when the tenant is purged.
+* **Append-only.** Nobody can edit or delete entries through the app. Entries are pruned after 2 years.
+* **Who sees it.** Superusers see the whole log in System Settings, filtered by tenant, person, action and date. Tenant Admins see their own tenant's entries, including Superuser entries into it, under Tenant Settings.
+
 # **Navbar**
 
 The Navbar has a logo at the top left (the tenant logo if one is set), the main navigation, a Refresh button, an alert icon, a notification bell and a User Menu at the top right.
@@ -391,19 +422,11 @@ If a Planner edits a Brief after it has been accepted, a system message saying w
 
 ## Tenant Settings
 
-A menu on the left lists every per-tenant setting: People, Brands, Domain access, Configuration (statuses, types, sizes, regions, work types, working day, holidays, date format, user tags), Field Library, Brief template, Task Card, Proofing sequences, AI (modules, models, prompts, credits and usage) and Logo.
+A menu on the left lists every per-tenant setting: People, Brands, Domain access, Configuration (statuses, types, sizes, regions, work types, working day, holidays, date format, user tags), Field Library, Brief template, Task Card, Proofing sequences, AI (modules, models, prompts, credits and usage), Logo and Audit log.
 
 ## System Settings
 
-Superuser only. Settings that don't belong to one tenant:
-
-* the tenant list, with add, deactivate and delete
-* each tenant's SSO configuration and AI credits
-* the AI model catalogue and provider keys
-* a platform account lookup that shows accounts and their memberships, but no tenant data
-* the impersonation and tenant-entry audit log
-* the maximum upload size
-* storage use per tenant
+Superuser only. A menu on the left lists the areas of [System Management](#system-management): Tenants, AI models, Accounts, Storage and Audit log.
 
 ## Home Page
 
