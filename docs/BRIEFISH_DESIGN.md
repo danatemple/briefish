@@ -218,7 +218,7 @@ The app has its own communications module, with Slack-style messaging attached t
 * **Direct messages.** Any two members of a tenant can message each other, and the conversation is two-way. The People page's "Send message" opens a direct message.
 * **Who gets notified.** Someone who is @mentioned always gets a notification. Otherwise the item's participants are notified: its assignees, owner, the Briefer and anyone who has posted. The author is never notified of their own message.
 * **Bell.** It shows unread notifications and links to the item, opened at its message thread in the Communication panel. "Mark all read" marks everything as read but deletes nothing. Notifications are pruned after 90 days. **(proposed, P-44)**
-* **Email.** A user can choose to get an email for direct messages and mentions they haven't read within 15 minutes. **(proposed, P-44)**
+* **Email.** A user can choose, in their Profile's Preferences, to get an email for direct messages and mentions they haven't read within 15 minutes. **(proposed, P-44)**
 * **Live updates.** Only the bell, the Communication panel and the time-registration prompt update live. All other views are static (see [Static display](#static-display)).
 
 ## Teams and user tags
@@ -363,6 +363,10 @@ The current tenant has a Settings icon next to it if the user is an admin.
 A Superuser also has a System Settings icon.
 
 The Profile shows basic information and lets the person edit their name, change their password, and see their skills, role, tags, brand access and key dates (start day, member since, last login). Other members can see a short profile (name, role, skills). Only the person and admins see the full profile. **(proposed, P-16)**
+
+The Profile also has a **Preferences** section, which only the person themselves can see and change. Preferences belong to the account, so they apply in every tenant the person belongs to.
+
+* Email notifications: whether to get an email for direct messages and mentions not read within 15 minutes (see [Messaging and notifications](#messaging-and-notifications)). On by default. **(proposed, P-44)**
 
 While impersonating someone, a banner shows whose account is in use, with an "end" button.
 
@@ -521,6 +525,10 @@ Lists always fetch all their content from the backend when they update. If this 
 ## Update list when a dialog has changed something
 
 If a Task is opened from the Task list and updated, the list updates when the Task is saved, so that it shows the updated Task.
+
+## Paging
+
+Paging, sorting, search all take place on the server side. Any change results in a fetch from backend (with spinner+dimmer).
 
 ## Spinners and dimmers
 
