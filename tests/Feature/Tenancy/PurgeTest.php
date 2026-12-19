@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Enums\MembershipStatus;
+use App\Models\ImpersonationToken;
 use App\Models\Membership;
 use App\Models\Tenant;
+use App\Models\TenantEmailDomain;
 use App\Models\User;
 use App\Tenancy\TenantCache;
 use App\Tenancy\TenantDatabaseCreator;
@@ -65,6 +67,23 @@ it('T11: removes the database, files, cache entries and landlord rows of a delet
         ->and(inTenant('acme', fn () => Cache::get('brands')))->toBe('acme brands');
     Storage::assertMissing("tenants/{$this->beta->id}/brief.pdf");
     Storage::assertExists('tenants/'.tenant('acme')->id.'/brief.pdf');
+});
+
+it('T11: deletes the tenant\'s email domains and impersonation tokens', function () {
+    $this->beta->emailDomains()->create(['domain' => 'beta.test']);
+    ImpersonationToken::query()->create([
+        'token_hash' => hash('sha256', 'token'),
+        'issued_by' => account('super.sam@briefish.test')->id,
+        'target_user_id' => account('multi.max@briefish.test')->id,
+        'tenant_id' => $this->beta->id,
+        'expires_at' => now()->addMinutes(5),
+    ]);
+    $this->beta->delete();
+
+    purgeBeta();
+
+    expect(TenantEmailDomain::query()->where('domain', 'beta.test')->exists())->toBeFalse()
+        ->and(ImpersonationToken::query()->exists())->toBeFalse();
 });
 
 it('T11: closes accounts left with no tenant, and keeps those with another', function () {

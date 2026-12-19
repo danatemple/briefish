@@ -150,7 +150,7 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
   - **Decided:** provisioning a tenant fails until the template tenant is active, so a new tenant never silently starts without its defaults.
   - **Decided:** `tenants:migrate` includes deleted and deactivated tenants, so a restored tenant has an up-to-date schema.
   - the base seed now provisions template, acme and zenith through the real provisioning, and the test harness uses it. After each test the harness drops any tenant database other than those three, and any table a test created.
-  - roles are seeded by provisioning from 1.9. Purge clears email domains (from 1.11) but not yet impersonation tokens (1.12); cache entries came with 1.6. The lifecycle commands aren't audited until 1.13 (T13).
+  - roles are seeded by provisioning from 1.9. Purge clears email domains (from 1.11) and impersonation tokens (from 1.12); cache entries came with 1.6. The lifecycle commands aren't audited until 1.13 (T13).
   - `CloseAccount` came forward from the accounts work, because purge needs it. It ends sessions; deleting codes and impersonation tokens joins it with those tables.
 - [x] **1.6 Tenant context.**
   - switch tasks for the database, cache prefix, filesystem prefix, the `spatie/laravel-permission` cache and rate-limiter keys, plus a helper that builds broadcast channel names (Reverb comes later)
@@ -237,11 +237,19 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
   - the Mailpit test (`tests/Feature/Mail/MailpitTest.php`, group `mailpit`) sends the invitation and code emails over SMTP to the local Mailpit and reads them back through its API. It skips itself when Mailpit isn't running, as on CI; `MAILPIT_URL` overrides the API address.
   - auth tests now use `nobody@unlisted.test` as the unknown address, because `acme.test` is acme's signup domain in the base seed.
   - left for later: audit entries for removal (P7), grant changes (B7), refused role changes (R6) and refused additions come with 1.13. Refusing to accept or decline while impersonating (I3) comes with 1.12. Nothing yet stops an admin listing a public mail domain such as `gmail.com`, which would let anyone with an address there join as a Briefer.
-- [ ] **1.12 Impersonation.**
+- [x] **1.12 Impersonation.**
   - a one-time link (single use, short-lived, audited when issued)
   - the server-side session swap, a banner flag in the shared props, and ending it (audited when started and ended)
   - Tenant Admins can impersonate only non-admins in their own tenant; Superusers can impersonate anyone
   - no nested impersonation
+  - done as: `ImpersonationRules` (IM1), `Impersonation` (issuing, using and ending; session keys `impersonation.by`, `.tenant`, `.started_at`), the landlord `impersonation_tokens` table, and `ImpersonationController`. `RefuseWhileImpersonating` (alias `not-impersonating`) guards invitations, profile, password and the impersonation routes. `EndInvalidImpersonation` ends a session past its production limit or whose real person's account is gone or closed. `EnterTenant` and the picker keep the session to its tenant. The `impersonation` shared prop carries the real person's name and, in production, when the session ends.
+  - **Decided:** a link works only in the session of whoever issued it, so a leaked link is useless to anyone else. Both its GET and its POST answer 404 otherwise.
+  - **Decided:** the link is issued as JSON (`url`, `expiresAt`), for Stage 2 to fetch with `useHttp` and show to the admin.
+  - **Decided:** using the link replaces the admin's own session, so ending impersonation leaves them logged out and they log in again. It records a login event of method `impersonation` for the target but doesn't change their "last login".
+  - **Decided:** only members who could enter themselves can be impersonated: an invited member with an active membership can, someone with a pending invitation can't.
+  - **Found:** middleware appended to the `web` group runs after `auth` and `EnterTenant`, because priority sorting moves those forward. `EndInvalidImpersonation` is in the priority list just before authentication for that reason; a test catches the order.
+  - the rules are checked again when the link is used, since either person may have changed in the 5 minutes.
+  - audit entries (refusals, issuing, starting, ending, and `impersonator_user_id` on every entry) come with 1.13.
 - [ ] **1.13 Audit log.** The landlord and tenant tables, the writer service, append-only enforcement in the database, and entries for everything in this stage that P-58 lists. Refused attempts are logged too. A test proves that an `UPDATE` or `DELETE` on an audit row fails.
 - [ ] **1.14 Security review.** Run the `security-review` and `code-review` skills over the whole stage and go through the port plan's Security table for the items that apply now (M1, M3, M4, M10, H3c). Fix what they find, then complete the isolation suite below.
 
@@ -321,7 +329,7 @@ This order will be reviewed at the end of Stage 2.
 | Stage | State |
 |---|---|
 | 0 Skeleton | Done |
-| 1 Backend core | 1.1–1.11 done; 1.12 next |
+| 1 Backend core | 1.1–1.12 done; 1.13 next |
 | 2 Shell and e2e harness | Outline |
 | 3 First Cloud deployment | Outline |
 | 4+ Domains | Outline |

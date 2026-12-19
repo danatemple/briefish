@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Auth\Impersonation;
 use App\Data\PendingInvitationData;
 use App\Data\TenantChoiceData;
 use App\Enums\MembershipStatus;
@@ -15,6 +16,7 @@ use App\Tenancy\TenantAccess;
 use App\Tenancy\TenantUrl;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,8 +27,15 @@ class TenantPickerController extends Controller
      * A person with exactly one tenant to enter and nothing to answer goes straight in.
      * Superusers always choose.
      */
-    public function index(#[CurrentUser] User $user, TenantAccess $access): InertiaResponse|Response
+    public function index(Request $request, #[CurrentUser] User $user, TenantAccess $access): InertiaResponse|Response
     {
+        $impersonatedIn = Impersonation::tenantId($request->session());
+
+        // An impersonated session belongs to one tenant (IM4).
+        if ($impersonatedIn !== null) {
+            return Inertia::location(TenantUrl::home(Tenant::query()->findOrFail($impersonatedIn)));
+        }
+
         $tenants = $access->enterable($user)->orderByDesc('is_template')->orderBy('name')->get();
         $invitations = $user->is_superuser ? collect() : $user->memberships()
             ->where('status', MembershipStatus::Pending)

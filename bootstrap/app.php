@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 use App\Auth\SessionEnded;
 use App\Exceptions\ActionRefused;
+use App\Http\Middleware\EndInvalidImpersonation;
 use App\Http\Middleware\EnterTenant;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RefuseWhileImpersonating;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -28,8 +31,13 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Route-model binding of tenant models needs the tenant to be current first.
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnterTenant::class);
+        // Priority sorting would otherwise run `auth` (and EnterTenant) first, letting one more
+        // request through as the target after the impersonation should have ended.
+        $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: EndInvalidImpersonation::class);
+        $middleware->alias(['not-impersonating' => RefuseWhileImpersonating::class]);
 
         $middleware->web(append: [
+            EndInvalidImpersonation::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,

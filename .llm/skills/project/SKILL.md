@@ -62,3 +62,5 @@ A decision made during the build goes into the design or the port plan, not only
 - Throw `ActionRefused` for a broken business rule; a request gets it back as a validation error on `action`.
 - Don't switch tenants inside a transaction on the tenant connection: `Tenant::execute()` reconnects it. `RenameAccount::copyToTenants()` switches tenants, so call it after the transaction.
 - Member route binding (`{member}`) only finds listed members: not removed, not a Superuser's hidden row.
+- Middleware appended to the `web` group runs after `auth` and `EnterTenant` (priority sorting moves those forward). Anything that must run before authentication goes in the priority list, as `EndInvalidImpersonation` does in `bootstrap/app.php`.
+- While impersonating, `Impersonation::impersonatorId($request->session())` is the real person. Routes that act for the account itself take the `not-impersonating` middleware.

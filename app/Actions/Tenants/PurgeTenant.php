@@ -6,6 +6,7 @@ namespace App\Actions\Tenants;
 
 use App\Actions\Accounts\CloseAccount;
 use App\Exceptions\ActionRefused;
+use App\Models\ImpersonationToken;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Tenancy\TenantCache;
@@ -39,6 +40,7 @@ final class PurgeTenant
         DB::connection('landlord')->transaction(function () use ($tenant): void {
             $tenant->memberships()->delete();
             $tenant->emailDomains()->delete();
+            ImpersonationToken::query()->where('tenant_id', $tenant->id)->delete();
             User::query()->where('last_tenant_id', $tenant->id)->update(['last_tenant_id' => null]);
             $tenant->forceDelete();
         });

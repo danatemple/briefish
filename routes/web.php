@@ -10,6 +10,7 @@ use App\Http\Controllers\Auth\PasswordLoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\BrandController;
 use App\Http\Controllers\EmailDomainController;
+use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\PeopleController;
 use App\Http\Controllers\Profile\PasswordController;
@@ -34,11 +35,17 @@ Route::domain(config()->string('tenancy.apex_domain'))->group(function () {
     Route::middleware('auth')->group(function () {
         Route::post('logout', LogoutController::class)->name('logout');
         Route::get('tenants', [TenantPickerController::class, 'index'])->name('tenants.index');
-        Route::put('profile/password', [PasswordController::class, 'update'])->middleware('throttle:6,1')->name('profile.password.update');
         Route::get('profile', [ProfileController::class, 'show'])->name('profile.show');
-        Route::patch('profile', [ProfileController::class, 'update'])->name('profile.update');
-        Route::post('invitations/{membership}/accept', [InvitationController::class, 'accept'])->name('invitations.accept');
-        Route::post('invitations/{membership}/decline', [InvitationController::class, 'decline'])->name('invitations.decline');
+        Route::post('impersonation/end', [ImpersonationController::class, 'end'])->name('impersonation.end');
+
+        Route::middleware('not-impersonating')->group(function () {
+            Route::put('profile/password', [PasswordController::class, 'update'])->middleware('throttle:6,1')->name('profile.password.update');
+            Route::patch('profile', [ProfileController::class, 'update'])->name('profile.update');
+            Route::post('invitations/{membership}/accept', [InvitationController::class, 'accept'])->name('invitations.accept');
+            Route::post('invitations/{membership}/decline', [InvitationController::class, 'decline'])->name('invitations.decline');
+            Route::get('impersonate/{token}', [ImpersonationController::class, 'show'])->where('token', '[A-Za-z0-9]{64}')->name('impersonation.show');
+            Route::post('impersonate/{token}', [ImpersonationController::class, 'start'])->where('token', '[A-Za-z0-9]{64}')->name('impersonation.start');
+        });
     });
 });
 
@@ -63,6 +70,9 @@ Route::domain('{tenant}.'.config()->string('tenancy.apex_domain'))
         });
 
         Route::get('/people/{member}', [PeopleController::class, 'show'])->name('people.show');
+        Route::post('/people/{member}/impersonation-link', [ImpersonationController::class, 'issue'])
+            ->middleware(['can:'.Permission::PeopleImpersonate->value, 'not-impersonating'])
+            ->name('people.impersonation-link');
 
         Route::middleware('can:'.Permission::PeopleManage->value)->controller(PeopleController::class)->group(function () {
             Route::get('/people', 'index')->name('people.index');

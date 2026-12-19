@@ -6,6 +6,7 @@ namespace App\Actions\Accounts;
 
 use App\Auth\LoginCodes;
 use App\Auth\Sessions;
+use App\Models\ImpersonationToken;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -28,6 +29,7 @@ final class CloseAccount
 
         DB::connection('landlord')->transaction(function () use ($user, $closedBy): void {
             $this->codes->forget($user->email);
+            ImpersonationToken::query()->where('issued_by', $user->id)->orWhere('target_user_id', $user->id)->delete();
 
             $user->email = "closed-{$user->id}@closed.invalid";
             $user->password = null;

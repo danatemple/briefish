@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Auth\Impersonation;
 use App\Auth\MemberPermissions;
 use App\Enums\Permission;
 use App\Models\Tenant;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -61,7 +63,25 @@ class HandleInertiaRequests extends Middleware
                 fn (Permission $permission): string => $permission->value,
                 app(MemberPermissions::class)->of($request->user()),
             ),
+            // For Stage 2's banner (IM6). The person being impersonated is `auth.user`.
+            'impersonation' => fn (): ?array => $this->impersonation($request),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+        ];
+    }
+
+    /** @return array{impersonatorName: string, endsAt: string|null}|null */
+    private function impersonation(Request $request): ?array
+    {
+        $impersonatorId = $request->hasSession() ? Impersonation::impersonatorId($request->session()) : null;
+        $impersonator = $impersonatorId === null ? null : User::query()->find($impersonatorId);
+
+        if ($impersonator === null) {
+            return null;
+        }
+
+        return [
+            'impersonatorName' => $impersonator->name,
+            'endsAt' => Impersonation::endsAt($request->session())?->toIso8601String(),
         ];
     }
 }

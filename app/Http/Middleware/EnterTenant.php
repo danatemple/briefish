@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Auth\Impersonation;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Tenancy\RecordTenantEntry;
@@ -35,6 +36,12 @@ class EnterTenant
         $tenant = is_string($subdomain) ? Tenant::query()->where('subdomain', $subdomain)->first() : null;
 
         if (! $user instanceof User || $tenant === null || ! $this->access->enterable($user)->whereKey($tenant->id)->exists()) {
+            abort(404);
+        }
+
+        $impersonatedIn = Impersonation::tenantId($request->session());
+
+        if ($impersonatedIn !== null && $impersonatedIn !== $tenant->id) {
             abort(404);
         }
 
