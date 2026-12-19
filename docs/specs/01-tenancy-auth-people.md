@@ -1,6 +1,6 @@
 # Spec 01: Tenancy, auth and people
 
-*Stage 1 of [BUILD_PLAN.md](../BUILD_PLAN.md). Draft for review, 2026-12-19.*
+*Stage 1 of [BUILD_PLAN.md](../BUILD_PLAN.md). Reviewed 2026-12-19: every question answered as recommended, except Q7.*
 
 This is the behaviour spec for Stage 1: the backend multi-tenant core. It turns the design, the port plan and the inventory rows below into rules, and gives each rule the tests that prove it. Where the design leaves a choice open, the spec makes one and lists it under [Questions for review](#questions-for-review).
 
@@ -286,7 +286,7 @@ No email link carries a login token, a code or anything that acts when opened. L
 | IM2 | Starting is a one-time link: the server creates a token (stored hashed) valid for 5 minutes and single use, and returns the link to the admin. Issuing is audited. | link issued; audit entry |
 | IM3 | Opening the link shows a confirmation page. Only the button's POST uses the token, so a link preview or scanner can't. | GET doesn't consume; POST does; second POST refused |
 | IM4 | Using the token starts a new session as the target, in that tenant only, with the real person recorded in the session. The impersonated session can't enter other tenants, see the tenant picker beyond that tenant, accept or decline invitations, change the password or preferences, or issue impersonation links. Audited. | each restriction |
-| IM5 | An impersonated session ends after 2 hours whatever the activity (Q7), or when ended by its POST route. Ending logs the session out and is audited. | absolute limit; end route; audit |
+| IM5 | In production, an impersonated session ends 2 hours after it started, whatever the activity (Q7). In every other environment it has no limit beyond the normal idle timeout, because staging is used for long demos and manual tryouts. It also ends by its POST route. Ending logs the session out and is audited. | limit applies in production; no limit elsewhere; end route; audit |
 | IM6 | Every audit entry written during impersonation records the real person as `impersonator_user_id`. Shared Inertia props say who is being impersonated, for Stage 2's banner. | entry fields; prop |
 
 ## Audit log
@@ -323,19 +323,21 @@ Indicative. Names follow `area.action`. Every tenant route is in a domain group 
 
 One seeder builds this world. Pest uses it, and Stage 2 makes it the base seed for the Playwright lanes. Every password is `briefish-dev-password`. Email domains use the reserved `.test` top-level domain.
 
+Names start with the role (or the state), so typing the role finds the person in autocomplete.
+
 | Person | Email | acme | zenith | Notes |
 |---|---|---|---|---|
-| Sam Super | sam.super@briefish.test | – | – | Superuser |
-| Ada Admin | ada.admin@acme.test | Tenant Admin | – | |
-| Pia Planner | pia.planner@acme.test | Planner (Acme Cola) | pending invitation | For accept and decline tests |
-| Cai Creator | cai.creator@acme.test | Creator (Acme Cola) | – | |
-| Fay Freelancer | fay.freelancer@acme.test | Creator, freelancer (Acme Cola) | – | |
-| Bo Briefer | bo.briefer@acme.test | Briefer (Acme Cola) | – | |
-| Ivy Invited | ivy.invited@acme.test | Creator, invited, never logged in | – | |
-| Max Multi | max.multi@briefish.test | Planner (both brands) | Creator (Zenith Air) | One person, two roles |
-| Zed Admin | zed.admin@zenith.test | – | Tenant Admin | |
-| Zoe Planner | zoe.planner@zenith.test | – | Planner (Zenith Air) | |
-| Cleo Closed | (scrubbed) | removed | – | Closed account, still named on acme's history |
+| Super Sam | super.sam@briefish.test | – | – | Superuser |
+| Admin Ada | admin.ada@acme.test | Tenant Admin | – | |
+| Planner Pia | planner.pia@acme.test | Planner (Acme Cola) | pending invitation | For accept and decline tests |
+| Creator Cai | creator.cai@acme.test | Creator (Acme Cola) | – | |
+| Freelancer Fay | freelancer.fay@acme.test | Creator, freelancer (Acme Cola) | – | |
+| Briefer Bo | briefer.bo@acme.test | Briefer (Acme Cola) | – | |
+| Invited Ivy | invited.ivy@acme.test | Creator, invited, never logged in | – | |
+| Multi Max | multi.max@briefish.test | Planner (both brands) | Creator (Zenith Air) | One person, two roles |
+| Admin Zed | admin.zed@zenith.test | – | Tenant Admin | |
+| Planner Zoe | planner.zoe@zenith.test | – | Planner (Zenith Air) | |
+| Closed Cleo | (scrubbed) | removed | – | Closed account, still named on acme's history |
 
 Tenants: the template tenant, `acme` and `zenith`, all active. Brands: acme has Acme Cola, Acme Snacks and the archived Acme Legacy; zenith has Zenith Air. `acme.test` is a self-signup domain for acme.
 
@@ -350,7 +352,7 @@ Tenants: the template tenant, `acme` and `zenith`, all active. Brands: acme has 
 
 ## Questions for review
 
-Each has a recommendation, which the rules above follow. Answering differently changes the rules named.
+Answered on 2026-12-19: all as recommended, except Q7, where the limit applies in production only. The rules above follow the answers.
 
 | # | Question | Recommendation | Rules |
 |---|---|---|---|
@@ -360,7 +362,7 @@ Each has a recommendation, which the rules above follow. Answering differently c
 | Q4 | Can a Superuser enter a deactivated tenant? | Yes, audited as any entry, so they can inspect it. Not a deleted one. | E3 |
 | Q5 | Can a Superuser impersonate another Superuser? | No. | IM1 |
 | Q6 | Login code lifetime and attempts | 15 minutes, 5 attempts, 1 send per minute and 5 per hour per address | L3, L6 |
-| Q7 | Impersonated session limit | 2 hours from start, whatever the activity | IM5 |
+| Q7 | Impersonated session limit | 2 hours from start, whatever the activity. **Decided: production only**, because staging is used for long demos and manual tryouts. | IM5 |
 | Q8 | Login-link-free invitation: the email links to the login page with the address filled in, and the person logs in by code. Is that enough, or should the invitation also carry a first code? | Link only. A code in the email would be a second way in to protect, and the code login is one step. | I1 |
 | Q9 | Can a Superuser's address be added as a member of a tenant? | No. Superusers enter tenants as Superusers. | I5 |
 | Q10 | Should new passwords also be checked against known breaches (`uncompromised()`, which sends a 5-character hash prefix to the Have I Been Pwned API)? | Yes in production, not in tests. | S3 |

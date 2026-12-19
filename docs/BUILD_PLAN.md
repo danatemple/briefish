@@ -118,7 +118,7 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
 
 ### Slices
 
-- [ ] **1.1 Behaviour spec.** Write `docs/specs/01-tenancy-auth-people.md`, covering the inventory rows in `01-auth-tenancy-shell.md` and the people, roles and brand-access parts of `02-people-roles-brands.md` that fall in this stage. It lists every rule with its test. Reviewed before 1.2 starts. *Draft written 2026-12-19 and waiting for review of its ten questions.*
+- [x] **1.1 Behaviour spec.** Write `docs/specs/01-tenancy-auth-people.md`, covering the inventory rows in `01-auth-tenancy-shell.md` and the people, roles and brand-access parts of `02-people-roles-brands.md` that fall in this stage. It lists every rule with its test. Reviewed before 1.2 starts. *Reviewed 2026-12-19.*
 - [ ] **1.2 Connections and test harness.**
   - landlord and tenant connections, and `spatie/laravel-multitenancy` 4.x in multi-database mode
   - a Pest architecture test that every model uses `UsesLandlordConnection` or `UsesTenantConnection`
@@ -266,7 +266,7 @@ This order will be reviewed at the end of Stage 2.
 | Stage | State |
 |---|---|
 | 0 Skeleton | Done |
-| 1 Backend core | Spec drafted, in review |
+| 1 Backend core | Spec reviewed; slice 1.2 in progress |
 | 2 Shell and e2e harness | Outline |
 | 3 First Cloud deployment | Outline |
 | 4+ Domains | Outline |
