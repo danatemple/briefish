@@ -2,13 +2,17 @@
 
 declare(strict_types=1);
 
+use App\Auth\SessionEnded;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Session\TokenMismatchException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -29,4 +33,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // Inertia requests can't follow a redirect to the login page without losing the
+        // page the person is on, so the frontend gets a 401 and asks them to log in again.
+        // A CSRF failure there means the session has gone too.
+        $exceptions->render(function (AuthenticationException $exception, Request $request) {
+            return $request->inertia() ? SessionEnded::response() : null;
+        });
+        $exceptions->render(function (HttpException $exception, Request $request) {
+            return $request->inertia() && $exception->getPrevious() instanceof TokenMismatchException ? SessionEnded::response() : null;
+        });
     })->create();

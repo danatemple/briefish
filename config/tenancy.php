@@ -8,6 +8,9 @@ return [
     // can each keep their own set of tenant databases on one Postgres server.
     'database_prefix' => env('TENANT_DATABASE_PREFIX', ''),
 
+    // Login, the tenant picker and the profile live here; tenants are <subdomain>.<apex>.
+    'apex_domain' => parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST),
+
     'reserved_subdomains' => [
         'www', 'app', 'api', 'admin', 'mail', 'static', 'assets', 'system', 'template',
     ],

@@ -5,15 +5,19 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Console\Commands\Tenants\FreshTenantsCommand;
+use App\Models\User;
 use App\Tenancy\NoCurrentTenant;
 use App\Tenancy\SqlTenantDatabaseCreator;
 use App\Tenancy\SwitchTenantDatabase;
 use App\Tenancy\TenantDatabaseCreator;
 use App\Tenancy\TenantFiles;
 use Carbon\CarbonImmutable;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\DevCommands;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -39,6 +43,27 @@ class AppServiceProvider extends ServiceProvider
 
         Storage::extend(TenantFiles::NO_TENANT_DRIVER, fn () => throw new NoCurrentTenant('The tenant disk was used while no tenant is current.'));
         $this->configureDevServer();
+        $this->configureRateLimits();
+    }
+
+    /**
+     * Keys include the email where the limit is per address, so one address hitting a
+     * limit never blocks another. Limits sharing a route need distinct keys.
+     */
+    protected function configureRateLimits(): void
+    {
+        $email = fn (Request $request): string => User::normaliseEmail($request->string('email')->toString());
+
+        RateLimiter::for('login-code-send', fn (Request $request): array => [
+            Limit::perMinute(1)->by('login-code-minute:'.$email($request)),
+            Limit::perHour(5)->by('login-code-hour:'.$email($request)),
+        ]);
+        RateLimiter::for('password-reset-send', fn (Request $request): array => [
+            Limit::perMinute(1)->by('reset-code-minute:'.$email($request)),
+            Limit::perHour(5)->by('reset-code-hour:'.$email($request)),
+        ]);
+        RateLimiter::for('code-check', fn (Request $request): Limit => Limit::perMinute(10)->by('code-check:'.$request->ip()));
+        RateLimiter::for('login-password', fn (Request $request): Limit => Limit::perMinute(5)->by('login-password:'.$email($request).'|'.$request->ip()));
     }
 
     protected function configureDevServer(): void
@@ -61,14 +86,9 @@ class AppServiceProvider extends ServiceProvider
         );
         FreshTenantsCommand::prohibit(app()->isProduction());
 
-        Password::defaults(fn (): ?Password => app()->isProduction()
-            ? Password::min(12)
-                ->mixedCase()
-                ->letters()
-                ->numbers()
-                ->symbols()
-                ->uncompromised()
-            : null,
+        Password::defaults(fn (): Password => app()->isProduction()
+            ? Password::min(10)->uncompromised()
+            : Password::min(10),
         );
     }
 }

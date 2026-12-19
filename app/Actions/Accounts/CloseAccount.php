@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Actions\Accounts;
 
+use App\Auth\LoginCodes;
+use App\Auth\Sessions;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -13,6 +15,11 @@ use Illuminate\Support\Facades\DB;
  */
 final class CloseAccount
 {
+    public function __construct(
+        private readonly Sessions $sessions,
+        private readonly LoginCodes $codes,
+    ) {}
+
     public function handle(User $user, ?User $closedBy = null): void
     {
         if ($user->isClosed()) {
@@ -20,13 +27,15 @@ final class CloseAccount
         }
 
         DB::connection('landlord')->transaction(function () use ($user, $closedBy): void {
+            $this->codes->forget($user->email);
+
             $user->email = "closed-{$user->id}@closed.invalid";
             $user->password = null;
             $user->closed_at = now();
             $user->closed_by = $closedBy?->id;
             $user->save();
 
-            DB::connection('landlord')->table('sessions')->where('user_id', $user->id)->delete();
+            $this->sessions->endAllFor($user);
         });
     }
 }

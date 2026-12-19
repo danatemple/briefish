@@ -110,7 +110,7 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
 
 | Question | Decision | Why |
 |---|---|---|
-| How much of Fortify to keep | Our own small actions for email-first login, code login, password login and code-based reset. Fortify stays only if something useful is left after that, such as password confirmation. | Fortify's password reset is link-based, and its login isn't email-first. The design rules out both. |
+| How much of Fortify to keep | Our own small actions for email-first login, code login, password login and code-based reset. Fortify stays only if something useful is left after that, such as password confirmation. **Outcome (1.7): nothing was left, so Fortify is removed.** | Fortify's password reset is link-based, and its login isn't email-first. The design rules out both. |
 | Impersonation package | Our own small service, not `lab404/laravel-impersonate` | The flow is specific to Briefish: a one-time link for a private window, the Tenant Admin limits, audit entries, and a session shared across subdomains. The package would cover only the session-swap part. |
 | Audit log storage | Our own two tables (landlord and tenant), made append-only by a Postgres trigger that refuses `UPDATE` and `DELETE` | `spatie/laravel-activitylog` records model changes and its rows can be edited. P-58 asks for security events that can't be edited. |
 | Tenant database names | `tenant_<subdomain>`, e.g. `tenant_acme`. Subdomains are at most 33 characters of `[a-z0-9-]`. A rename is a manual procedure that also renames the database. | Easy to see which database is which. Renames will be very rare. The Cloud API limits names to 40 characters. |
@@ -161,7 +161,7 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
   - **Decided:** the `tenant` disk is the disk named by `TENANT_FILES_DISK` (default `local`) with its root moved to `tenants/<tenant id>`. Local and S3 disks both support `root`, so no extra Flysystem package is needed. With no tenant current the disk throws, as the tenant database does.
   - purge now clears the tenant's cache entries (database store only; another store would need its own way to delete by prefix).
   - the `spatie/laravel-permission` cache key moves to 1.9, when the package is installed.
-- [ ] **1.7 Auth on the apex domain.**
+- [x] **1.7 Auth on the apex domain.**
   - email first, then an emailed 6-digit code or a password
   - the same response whether or not the address has access
   - password reset by emailed code, then a normal login with the new password
@@ -173,6 +173,12 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
   - the session cookie on the parent domain
   - tests for enumeration-safe responses, code expiry and single use, the rate limits, and that closed accounts can't log in
   - remove what the starter kit's Fortify setup brought: registration, email verification, 2FA, passkeys, its password reset, `remember_token`, `email_verified_at`, the two-factor and passkeys migrations, `password_reset_tokens`, and the kit's auth tests and pages
+  - done as: routes in a `Route::domain()` group on the apex, controllers in `app/Http/Controllers/Auth`, and the logic in `app/Auth` (`LoginCodes`, `AccountAccess`, `CompleteLogin`, `LoginDestination`, `Sessions`). Changing your own password (S5, S6) came in too, at `PUT /profile/password`.
+  - codes are stored as an HMAC of purpose, email and code, keyed with the app key. The code email is a queued Mailable marked as a landlord job, so it is sent with no tenant current.
+  - **Decided:** password reset and password change take the new password once, with no confirmation field. A typo is fixed by resetting again.
+  - **Decided:** password login doesn't check "has access" (the spec only asks that of codes). Someone with a password but no enterable tenant logs in to an empty picker.
+  - **Decided:** tests use the database session driver, so ending sessions, idle expiry and logout are tested as they run in production. `Tests\Support\Browser` acts as one browser: it keeps its cookies and starts each request with nothing in memory.
+  - left for later: L8's "a tenant they may enter" check on the return URL is structural for now (our hosts only); 1.8 adds the membership check. Sign-up codes (SU2) and the Mailpit test come with 1.11. The profile page itself (X4) comes with 1.11.
 - [ ] **1.8 Entering a tenant.**
   - the tenant finder reads the subdomain and checks membership on every request
   - refused: non-members, and tenants that are provisioning, failed, deactivated or deleted. The template tenant is refused to everyone except Superusers.
@@ -254,6 +260,10 @@ Outlined here; detailed when Stage 2 ends. It can run alongside Stage 4.
 - run the port plan's three checks on creating tenant databases and choose the production driver (SQL or Cloud API). Build the Cloud API driver if it is needed.
 - confirm the session cookie, subdomains and queue workers behave as they do locally
 - try preview environments as a place to run e2e lanes later
+- **Valkey as the cache** (decided 2026-12-19) in staging and production, which affects:
+  - `TenantCache::forget()`, used by purge, supports only the database store. Add a Valkey branch that deletes the tenant's keys with `SCAN MATCH tenant-<id>-*` and `DEL`, and its cache locks.
+  - the store must keep `setPrefix()` working (Laravel's Redis store does), since the tenant cache switch refuses a store without it. Run the cache and rate-limiter isolation tests against Valkey once, for example with Valkey added to `docker/dev/compose.yaml`.
+  - choose whether sessions stay in the database (needed for ending a user's other sessions by deleting their rows) or move to Valkey, which would need another way to find a user's sessions. Keeping them in the database is the simpler default.
 
 ## Stage 4 onwards: domains
 
@@ -280,7 +290,7 @@ This order will be reviewed at the end of Stage 2.
 | Stage | State |
 |---|---|
 | 0 Skeleton | Done |
-| 1 Backend core | 1.1–1.6 done; 1.7 next |
+| 1 Backend core | 1.1–1.7 done; 1.8 next |
 | 2 Shell and e2e harness | Outline |
 | 3 First Cloud deployment | Outline |
 | 4+ Domains | Outline |

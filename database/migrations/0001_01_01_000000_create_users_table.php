@@ -25,18 +25,10 @@ return new class extends Migration
             $table->timestampTz('last_login_at')->nullable();
             $table->timestampTz('closed_at')->nullable();
             $table->uuid('closed_by')->nullable();
-            $table->timestampTz('email_verified_at')->nullable();
-            $table->rememberToken();
             $table->timestampsTz();
         });
 
         DB::statement('alter table users add constraint users_email_is_normalised check (email = lower(btrim(email)))');
-
-        Schema::create('password_reset_tokens', function (Blueprint $table) {
-            $table->string('email')->primary();
-            $table->string('token');
-            $table->timestamp('created_at')->nullable();
-        });
 
         Schema::create('sessions', function (Blueprint $table) {
             $table->string('id')->primary();
@@ -54,7 +46,6 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('users');
-        Schema::dropIfExists('password_reset_tokens');
         Schema::dropIfExists('sessions');
     }
 };

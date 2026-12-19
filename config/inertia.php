@@ -65,7 +65,8 @@ return [
 
     'testing' => [
 
-        'ensure_pages_exist' => true,
+        // Stage 1 controllers name pages that Stage 2 creates.
+        'ensure_pages_exist' => false,
 
     ],
 
