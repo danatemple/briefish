@@ -188,7 +188,7 @@ Impossible configurations, such as dependency loops, are caught when they are se
 
 Working time:
 
-* The tenant sets its time zone, working days (default Monday to Friday), day start, standard bookable hours per day and a list of public holidays. Danish holidays are seeded for Danish tenants.
+* The tenant sets its time zone, working days (default Monday to Friday), day start and standard bookable hours per day. There is no list of public holidays: days off, including company closures, are entered as bookings.
 * Each person has a capacity in hours per day, which defaults to the tenant standard.
 * A person's start day: no work is scheduled, and no time registration is asked for, before it.
 
@@ -266,10 +266,11 @@ A Superuser manages Tenants: adding, deactivating, deleting and so on. They also
 
 A Tenant Admin manages one tenant and its users. One person may be Tenant Admin in one tenant and have another role in another tenant.
 
-* **Creating a tenant** runs as a provisioning job. It creates the tenant's database and seeds its defaults from the standard tenant template: task statuses, work types, a skill library, project types, project sizes, regions, a brief template, a Task Card layout, the working day, proofing sequences and holidays. Nobody can enter the tenant until the job has finished. A failed job can be safely run again.
+* **Creating a tenant** runs as a provisioning job. It creates the tenant's database and copies its defaults from the template tenant: task statuses, work types, a skill library, project types, project sizes, regions, a brief template, a Task Card layout, the working day and proofing sequences. From then on the defaults belong to the new tenant. Nobody can enter the tenant until the job has finished. A failed job can be safely run again.
 * **Deactivating a tenant** stops its members from entering it. Its data is kept.
 * **Deleting a tenant** is a soft delete. Nobody can enter it, but its data and files are kept, and a Superuser can restore it.
 * **Purging a deleted tenant** removes its database and files for good. There is no automatic purge: only a Superuser can start one. When a tenant is purged, accounts left with no other membership are closed.
+* **The template tenant** is a reserved tenant that holds the defaults for new tenants. A Superuser edits it through the normal Tenant Settings screens. Changes reach tenants created afterwards, not existing ones. Nobody else can enter it, and it never appears in the tenant switcher.
 * **Demo tenants.** A tenant can be marked as a demo tenant when it is created. A Superuser can fill a new demo tenant with a known demo data set (brands, people, briefs, projects, tasks, bookings and time registrations), or reset an existing demo tenant to exactly that state, which wipes everything else in it. Only demo tenants can be seeded or reset, so a customer tenant can never be wiped this way. The same seeder is used for development.
 
 ## Tenant configuration
@@ -288,7 +289,7 @@ Each tenant has settings that only the Tenant Admin can reach:
 * Project types.
 * Project size tags (Small, Medium, Large…).
 * Project region options.
-* Standard working day: time zone, working days, start time, standard bookable hours, when to prompt for time registration, how many days before registration counts as overdue, and public holidays.
+* Standard working day: time zone, working days, start time, standard bookable hours, when to prompt for time registration, and how many days before registration counts as overdue.
 * Revision-phase defaults: the work split per phase and the wait length.
 * Standard proofing sequences for reviewable tasks.
 * Date format: EU, ISO or US.
@@ -299,13 +300,15 @@ Each tenant has settings that only the Tenant Admin can reach:
 
 Task duration presets are a standard list, the same for every tenant: 15 min, 30 min, 1 h, 2 h, 4 h, 1 day, 2 days, 1 week. They are used in estimate pickers.
 
+Some options are system values, because features depend on them. An example is the Task work type, which can't be billable. Every tenant has them. A Tenant Admin can rename or recolour them, but can't delete them or change the property the system relies on. Each task status belongs to a category (open, complete or closed), and a tenant always keeps at least one status in each category.
+
 Default phase durations per project size are dropped. In the old app they were used only to work out initiative phases.
 
 Options in a configuration list are never hard-deleted. An option that's in use can be retired (hidden from pickers) or merged into another option, which updates everything that used it.
 
 There is also the **Field Library**, where typed fields can be defined and attached to Briefs, Projects and Tasks. Field types are text, long text, dropdown, multi-select labels, date, URL, number, email, checkbox and file. A few fields are defined by the system, e.g. Name, Description and Brand. These can't change type or be removed. Briefish has one field system. It replaces the three overlapping systems in InHouse.
 
-The **Task Card designer** controls which fields are shown on the Task Card, in sections and columns. There is one Task Card layout per tenant, with "reset to defaults". The Project page uses a fixed layout that shows its system fields plus any Project fields from the Field Library.
+The **Task Card designer** controls which fields are shown on the Task Card, in sections and columns. There is one Task Card layout per tenant. The Project page uses a fixed layout that shows its system fields plus any Project fields from the Field Library.
 
 ## Onboarding and tenant membership
 
@@ -362,6 +365,7 @@ Users also have a "start day", so new users don't have to fill in time records f
 Everything here is Superuser-only and lives in [System Settings](#system-settings), outside any tenant.
 
 * **Tenants.** Create, rename, deactivate, reactivate, delete, restore and purge tenants (see [Tenant Management](#tenant-management)). After creating a tenant, the Superuser enters it and invites its first Tenant Admin.
+* **Template tenant.** Edit the defaults that new tenants start with (see [Tenant Management](#tenant-management)).
 * **Demo data.** Seed a demo tenant with the demo data set, or reset it to that state (see [Tenant Management](#tenant-management)).
 * **Platform settings.** The platform time zone (default Europe/Copenhagen). Platform-level scheduled jobs run on it, such as the 04:00 [cost reconciliation](#cost-reconciliation), and dates in System Settings are shown in it. Work inside a tenant uses the tenant's own time zone.
 * **Per-tenant platform settings.** SSO configuration, which catalogue models the tenant may use, and AI credit grants.
@@ -478,7 +482,7 @@ If a Planner edits a Brief after it has been accepted, a system message saying w
 
 ## Tenant Settings
 
-A menu on the left lists every per-tenant setting: People, Brands, Domain access, Configuration (statuses, types, sizes, regions, languages, work types, working day, holidays, date format, user tags), Field Library, Brief template, Task Card, Proofing sequences, AI (modules, models, prompts, credits and usage), Logo and Audit log.
+A menu on the left lists every per-tenant setting: People, Brands, Domain access, Configuration (statuses, types, sizes, regions, languages, work types, working day, date format, user tags), Field Library, Brief template, Task Card, Proofing sequences, AI (modules, models, prompts, credits and usage), Logo and Audit log.
 
 ## System Settings
 

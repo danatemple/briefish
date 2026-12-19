@@ -19,7 +19,7 @@ Rebuild the app as a new Laravel + React codebase and move away from the browser
 | Concern | Choice | Notes |
 |---|---|---|
 | Backend | Laravel (latest) | Larastan at a high level from the first commit |
-| Frontend | React + TypeScript via Inertia | The official React starter kit uses shadcn, so `components/ui` and the pure logic in `src/lib` carry over. Use a separate Sanctum API only if a non-browser client is planned. |
+| Frontend | React + TypeScript via Inertia | Decided 2026-12-19. The official React starter kit uses shadcn, so `components/ui` and the pure logic in `src/lib` carry over. No non-browser client is planned; add a Sanctum API if one appears. |
 | Types | `strict` TypeScript, `spatie/laravel-data` + `typescript-transformer`, Wayfinder | Generated TS types for page props and DTOs, and typed routes. The type checker is the main safety net for LLM-written code. |
 | Hosting | Laravel Cloud | Decided 2026-12-18. Supports streamed responses and long-running processes, so LLM output streams directly. |
 | Database | Laravel Cloud Postgres | One landlord database plus one database per tenant on the same cluster |
@@ -32,7 +32,7 @@ Rebuild the app as a new Laravel + React codebase and move away from the browser
 | SSO | Socialite with `socialiteproviders/microsoft` (OIDC) | Decided 2026-12-18. Entra ID first, not in v1. See [SSO](#sso). |
 | Roles and permissions | `spatie/laravel-permission` in each tenant database | Fixed role → permission seeds. Direct per-user permissions are available for later overrides. Its tables live in the tenant database, so its teams feature isn't needed, but its cache needs a tenant prefix. Superuser is a flag on the landlord user plus `Gate::before`. Spatie is the preferred source for third-party packages. |
 | Impersonation | Server side, e.g. `lab404/laravel-impersonate` | No admin tokens in the browser (closes M4) |
-| LLM calls | Prism, or Laravel's own AI package if it's mature enough at build time | Behind one service that handles credit accounting and rate limiting |
+| LLM calls | Laravel AI SDK (`laravel/ai`) | Decided 2026-12-19. Stable since March 2026 and built on Prism; use Prism directly only where the SDK falls short. Behind one service that handles credit accounting and rate limiting. |
 | Tests | Pest against local Postgres (Sail/Docker), Playwright for acceptance | |
 
 ## Supabase
@@ -61,7 +61,7 @@ The old app uses Supabase for Auth, Storage, Realtime, edge functions, PostgREST
 
 ### What the database boundary doesn't cover
 
-- **One Postgres role can connect to every tenant database.** Isolation depends on the right tenant being current. The risks are a job dispatched with no tenant, or a long-running worker or scheduled loop that doesn't reset the tenant. Mitigations: tenant-aware queues by default, a Postgres role per tenant with `CONNECT` revoked from `PUBLIC` where the host allows it, and the isolation tests in Phase 2.
+- **One Postgres role can connect to every tenant database.** Isolation depends on the right tenant being current. The risks are a job dispatched with no tenant, or a long-running worker or scheduled loop that doesn't reset the tenant. Mitigations: tenant-aware queues by default and the isolation tests in Phase 2. A Postgres role per tenant is not used in v1 (see [Creating tenant databases](#creating-tenant-databases)).
 - **State outside the database needs a tenant prefix:** cache (Spatie's prefix task), S3 paths, broadcast channels, rate-limiter keys, any search index, and `spatie/laravel-permission`'s cache.
 - **Deleting a tenant** means dropping its database plus its S3 files, cache entries, landlord rows and any data held by LLM providers. Point-in-time backups keep the data for the retention window (7 days on Laravel Cloud's Prod preset). Say so in any data-processing agreement.
 - **No cross-database joins, foreign keys or transactions in Postgres.** Anything that spans landlord and tenant takes two queries and isn't atomic.
@@ -70,14 +70,41 @@ The old app uses Supabase for Auth, Storage, Realtime, edge functions, PostgREST
 
 | Landlord database | Tenant database |
 |---|---|
-| tenants and their database credentials | members: role, title, freelancer flag, copy of name and avatar |
+| tenants and their database names | members: role, title, freelancer flag, copy of name and avatar |
 | users and authentication, SSO connections and identities | teams, brands, per-user brand access |
 | which tenants each user may enter | tasks, initiatives, phases and the rest of the domain |
 | super-admin role, impersonation audit | credit wallet and ledger |
 | sessions, failed jobs, job batches, login events | tenant configuration, notifications |
-| platform reference data (`llm_models` …) | package tables (permissions, media, activity log) |
+| platform data: `llm_models`, model prices and markup | reference data: system rows (with `system_key`) and the defaults copied from the template tenant |
+| LLM call usage log (one row per call, with the tenant's uuid) | package tables (permissions, media, activity log) |
 
-The decisions this leaves open are listed under [Phase 2: Decide up front](#decide-up-front).
+### Creating tenant databases
+
+*Decided 2026-12-19, after checking Laravel Cloud's documentation.*
+
+Laravel Cloud Serverless Postgres runs on Neon. A cluster holds up to 500 databases. An environment attaches to one of them through `DB_DATABASE`, which becomes the landlord database. Tenant connections reuse the same host and credentials with another database name.
+
+The provisioning job creates databases through a `TenantDatabaseCreator` interface with two drivers:
+
+- **SQL** (`CREATE DATABASE`), used locally and in CI, and in production if the check below passes.
+- **Laravel Cloud API** (`POST /databases/clusters/{cluster}/databases`), the documented route. It is asynchronous (`creating` → `available`), so the job polls. It accepts an `Idempotency-Key`, which helps make the job safe to re-run. Names must match `[a-z0-9_-]` and be 2–40 characters long. It needs a Cloud API token with `database.create` in the environment.
+
+Before writing the production driver, check on a Dev cluster:
+
+1. whether the injected user has `CREATEDB` (`select rolcreatedb from pg_roles where rolname = current_user`)
+2. whether a database created by SQL appears in the Cloud dashboard and is included in a point-in-time restore
+3. whether the injected user can create tables in `public` of a database created through the API (from Postgres 15, only the database owner can by default)
+
+Use SQL in production if checks 1 and 2 pass. Otherwise use the API.
+
+**No Postgres role per tenant in v1.**
+
+- Cloud-managed database users exist only for MySQL and RDS clusters. RDS is available only with Private Cloud.
+- Neon allows `CREATE ROLE` and `REVOKE CONNECT … FROM PUBLIC` through SQL. But the injected owner role still reaches every database, the `postgres` database can't be locked down, and pgbouncer keeps a separate pool for each database and role pair.
+- Spatie's database switch task changes only the database name, so per-tenant credentials would need a custom task and stored secrets.
+- The main risk is the wrong tenant being current, and the app would load that tenant's credentials along with its database name, so per-tenant roles would add little protection against it.
+
+The related decisions are recorded under [Phase 2: Decide up front](#decide-up-front).
 
 ## SSO
 
@@ -163,17 +190,20 @@ Features won't map 1:1, and that's expected. The inventory exists so that droppi
 
 ### Decide up front
 
-| Decision | Options | Why it matters early |
+All decided. Except for hosting and realtime, the decisions were taken on 2026-12-19.
+
+| Decision | Outcome | Why it matters early |
 |---|---|---|
-| Hosting | **Decided: Laravel Cloud** (2026-12-18) | Background: Vapor sits behind API Gateway, which buffers responses and times out at about 30 s, so LLM output can't stream directly. The old app streams in Debrief/Debriefer (`_shared/llm/sse.ts`). On Vapor, LLM work runs as queued jobs and pushes results via Pusher/Ably. Cloud supports streaming and long-running processes. Check the current state of both before choosing. |
-| Tenant databases on Laravel Cloud | Check before building tenancy | Laravel Cloud creates databases in its dashboard and attaches one per environment through `DB_DATABASE`. Confirm the app can connect to (and ideally create) tenant databases and roles. |
-| Inertia or API | Inertia unless a non-browser client is planned | Shapes every controller and page |
-| Tenant identification | Subdomain or path prefix (`/t/{tenant}`) | The old app switches tenant in the session. With separate databases, a second browser tab would then post to the wrong tenant's database. Shapes routing, Wayfinder routes and cookies. |
-| Users and memberships | Users in the landlord database. A `members` table in each tenant database, keyed by the landlord user's uuid, holds the role and a copy of the profile. The landlord only records which tenants a user may enter. | Tenant rows reference users (assignees, `created_by`, team and brand access) and can't join across databases. The role must live in one place. Profile changes are copied to each tenant the user belongs to. |
-| Cross-tenant views | Drop the super admin "All tenants" view of tenant data, so super admins step into one tenant at a time. Platform reporting comes from landlord tables or a job that loops over tenants. | The old app reaches every tenant's data through `is_platform_scope()` (see `USERS_AND_ROLES.md`) |
-| Global reference data | Per table: copy into each tenant when it's created and push later changes out, or keep it in the landlord and merge in PHP | `work_types` mixes global rows with tenant overrides. `format_prompts`, `credit_costs` and `llm_models` are global. |
-| Realtime provider | **Decided: Reverb** | Follows from Laravel Cloud |
-| LLM library | Prism or Laravel's AI package | One gateway service either way (see `LLM_GATEWAY.md` for the old design) |
+| Hosting | **Laravel Cloud** (2026-12-18) | Background: Vapor sits behind API Gateway, which buffers responses and times out at about 30 s, so LLM output can't stream directly. The old app streams in Debrief/Debriefer (`_shared/llm/sse.ts`). Cloud supports streaming and long-running processes. |
+| Tenant databases on Laravel Cloud | **Created through a `TenantDatabaseCreator` interface with SQL and Cloud API drivers.** Which one runs in production depends on a short check on a Dev cluster. No Postgres role per tenant. See [Creating tenant databases](#creating-tenant-databases). | Laravel Cloud attaches one database per environment through `DB_DATABASE`. Provisioning has to create the others. |
+| Inertia or API | **Inertia.** No non-browser client is planned: D-01 drops inbound MCP and D-08 has no customer API keys. | Shapes every controller and page |
+| Tenant identification | **Subdomain**, e.g. `acme.briefish.app/tasks/<uuid>`, which keeps the design's paths. Login and the tenant picker are on the apex domain. The session cookie is set on the parent domain, so one login covers every tenant the user belongs to. The tenant finder reads the host and checks membership on every request. Spatie's `EnsureValidTenantSession` isn't used: with a shared session it would reject requests from a second tab open in another tenant. Production uses a Laravel Cloud wildcard domain, preview environments use wildcard subdomains, and local dev uses `*.localhost`. Custom domains per tenant remain possible later. | The old app switches tenant in the session. With separate databases, a second browser tab would then post to the wrong tenant's database. Shapes routing, Wayfinder routes and cookies. |
+| Users and memberships | **As proposed.** Users live in the landlord database. A `members` table in each tenant database, keyed by the landlord user's uuid, holds the role and a copy of the profile. The landlord only records which tenants a user may enter. | Tenant rows reference users (assignees, `created_by`, team and brand access) and can't join across databases. The role must live in one place. Profile changes are copied to each tenant the user belongs to. |
+| Cross-tenant views | **As proposed.** The super admin "All tenants" view of tenant data is dropped, so super admins step into one tenant at a time. Platform reporting comes from landlord tables or a job that loops over tenants. | The old app reaches every tenant's data through `is_platform_scope()` (see `USERS_AND_ROLES.md`) |
+| Global reference data | **Three kinds (D-10).** System values are PHP enums, mirrored as tenant rows with a `system_key` so that references are ordinary foreign keys. A new value reaches existing tenants through a tenant migration. Defaults (including `work_types` and `format_prompts`) are copied from the template tenant at provisioning and are never pushed to existing tenants. Platform data (`llm_models`, and the model prices and markup that replace `credit_costs` under P-50) is landlord only and read live. | `work_types` and `format_prompts` mix global rows with tenant rows and overrides |
+| Platform-wide logs | **Split by owner.** Each LLM call writes a usage row to the landlord (tenant uuid, model, tokens, cost, provider request id) for the daily reconciliation and the Superuser's graph. Its credit debit goes to the tenant's ledger. The two writes aren't atomic. `api_call_logs` is not carried over (P-18). | P-50's reconciliation needs every tenant's usage in one place |
+| Realtime provider | **Reverb** | Follows from Laravel Cloud |
+| LLM library | **Laravel AI SDK** (`laravel/ai`), using Prism directly only where the SDK falls short | One gateway service either way (see `LLM_GATEWAY.md` for the old design) |
 
 ### Build
 
@@ -181,14 +211,15 @@ Features won't map 1:1, and that's expected. The inventory exists so that droppi
 2. **Auth.** Login (password, OTP/magic link), invitations, admin-created users, account closure, soft delete.
 3. **Tenancy core.**
    - landlord and tenant connections, with every model on `UsesLandlordConnection` or `UsesTenantConnection`
-   - a tenant finder that reads the tenant from the URL, checked against the user's memberships, plus Spatie's `EnsureValidTenantSession`
+   - a tenant finder that reads the tenant from the subdomain, checked against the user's memberships on every request
    - switch tasks for the database, cache prefix, S3 prefix, broadcast channels and rate-limiter keys
    - queues tenant-aware by default
    - tenants, users, members, teams, brands and per-user brand access, re-modelled from `DATABASE_MODEL.md` and `USERS_AND_ROLES.md`
    - super admin and impersonation, stepping into one tenant at a time
 4. **Permissions.** Roles and permissions with `spatie/laravel-permission` in each tenant database, Policies and Gates, exposed to the frontend as a permission list for a `useCan()` equivalent.
 5. **Tenant provisioning and deletion.**
-   - Provisioning is a job with a status on the tenant row (provisioning, active, failed). It creates the database (and its role), runs the tenant migrations and runs the tenant template as seeders.
+   - Provisioning is a job with a status on the tenant row (provisioning, active, failed). It creates the database through `TenantDatabaseCreator`, runs the tenant migrations, seeds the system rows from the enums, and copies the defaults from the template tenant. The copy is done in PHP, since there are no cross-database queries, and keeps the uuids so that references between the copied rows still hold, for example from the brief template to Field Library fields.
+   - The template tenant is created by seeders in the repo, which also give dev and test tenants their defaults. After that, the Superuser maintains it in the app.
    - `CREATE DATABASE` can't run inside a transaction, so the job must be safe to re-run after a failure.
    - A deletion command covers everything listed under [What the database boundary doesn't cover](#what-the-database-boundary-doesnt-cover).
    - A command reports each tenant's migration status. A deploy migrates tenants one at a time, so a failure part-way leaves tenants on different schema versions.
@@ -205,6 +236,7 @@ Features won't map 1:1, and that's expected. The inventory exists so that droppi
 - uuid primary keys and real timestamp columns everywhere
 - no `tenant_id` on tenant tables. Landlord and tenant tables refer to each other by uuid, without foreign keys.
 - tenant migrations stay backward compatible, because during a deploy some tenants are still on the old schema
+- values code relies on are PHP enums, mirrored as tenant rows with a `system_key`. A tenant migration adds a new value's row to every tenant.
 - `tasks` as a proper relational model: status, priority, assignees, tags and custom fields in related tables, not jsonb
 - one typed configuration model in place of the ~7 old stores
 - one field system in place of three (`FIELD_CATALOG.md`)
@@ -245,16 +277,11 @@ Open items from `SECURITY_REMEDIATION_PLAN.md`, and how the new design handles e
 
 - `components/ui` and the pure logic in `src/lib` (schedule engine, task helpers, field catalogues) with their unit tests
 - the domain knowledge in `docs/`: `DATABASE_MODEL.md`, `USERS_AND_ROLES.md`, `FIELD_CATALOG.md`, `LLM_GATEWAY.md`, `LLM_USAGE.md`, `NOTIFICATIONS.md`, `EMAIL.md`, `SCHEDULE_PLANNING.md`, `STORAGE.md`, `VIEW_PREFERENCES.md`
-- the tenant template contents, as seeders
+- the tenant template contents, as the seeders that create the template tenant
 - the security patterns: tenant derived on the server, required auth on every LLM call, outbound fetches restricted (`safeFetch`)
 - the Playwright UI flows, as acceptance tests
 
 ## Open decisions
 
-- tenant identification: subdomain or path prefix
-- per table, whether global reference data is copied into tenants or read from the landlord
-- where platform-wide logs live (`api_call_logs`, LLM usage)
-- whether Laravel Cloud allows a Postgres role per tenant
-- LLM library
-- whether any client other than the browser app is planned (Inertia vs. API)
+- whether production creates tenant databases by SQL or through the Cloud API: run the checks under [Creating tenant databases](#creating-tenant-databases)
 - SSO details, when it's built: see [Open questions for when SSO is built](#open-questions-for-when-sso-is-built)
