@@ -8,9 +8,10 @@ use App\Actions\Accounts\CloseAccount;
 use App\Exceptions\ActionRefused;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Tenancy\TenantCache;
 use App\Tenancy\TenantDatabaseCreator;
+use App\Tenancy\TenantFiles;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Removes a deleted tenant for good. The database goes first, so a failure part-way
@@ -31,8 +32,9 @@ final class PurgeTenant
 
         $memberIds = $tenant->memberships()->pluck('user_id');
 
+        TenantCache::forget($tenant);
         $this->databases->drop($tenant->database);
-        Storage::deleteDirectory("tenants/{$tenant->id}");
+        TenantFiles::root()->deleteDirectory(TenantFiles::directory($tenant));
 
         DB::connection('landlord')->transaction(function () use ($tenant): void {
             $tenant->memberships()->delete();

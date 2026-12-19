@@ -30,7 +30,15 @@ return [
     |
     */
 
+    // The disk that holds tenant files, each tenant under tenants/<tenant id>/.
+    'tenant_files_disk' => env('TENANT_FILES_DISK', 'local'),
+
     'disks' => [
+
+        // Switched to the current tenant's directory by App\Tenancy\TenantFiles.
+        'tenant' => [
+            'driver' => 'no-tenant',
+        ],
 
         'local' => [
             'driver' => 'local',

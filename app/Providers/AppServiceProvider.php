@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Console\Commands\Tenants\FreshTenantsCommand;
+use App\Tenancy\NoCurrentTenant;
 use App\Tenancy\SqlTenantDatabaseCreator;
 use App\Tenancy\SwitchTenantDatabase;
 use App\Tenancy\TenantDatabaseCreator;
+use App\Tenancy\TenantFiles;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\DevCommands;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -33,6 +36,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+
+        Storage::extend(TenantFiles::NO_TENANT_DRIVER, fn () => throw new NoCurrentTenant('The tenant disk was used while no tenant is current.'));
         $this->configureDevServer();
     }
 

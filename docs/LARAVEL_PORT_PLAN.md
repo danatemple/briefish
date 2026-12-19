@@ -63,7 +63,7 @@ The old app uses Supabase for Auth, Storage, Realtime, edge functions, PostgREST
 ### What the database boundary doesn't cover
 
 - **One Postgres role can connect to every tenant database.** Isolation depends on the right tenant being current. The risks are a job dispatched with no tenant, or a long-running worker or scheduled loop that doesn't reset the tenant. Mitigations: tenant-aware queues by default and the isolation tests in Phase 2. A Postgres role per tenant is not used in v1 (see [Creating tenant databases](#creating-tenant-databases)).
-- **State outside the database needs a tenant prefix:** cache (Spatie's prefix task), S3 paths, broadcast channels, rate-limiter keys, any search index, and `spatie/laravel-permission`'s cache.
+- **State outside the database needs a tenant prefix:** cache (a switch task that changes the store's prefix in place), S3 paths, broadcast channels, rate-limiter keys, any search index, and `spatie/laravel-permission`'s cache.
 - **Deleting a tenant** means dropping its database plus its S3 files, cache entries, landlord rows and any data held by LLM providers. Point-in-time backups keep the data for the retention window (7 days on Laravel Cloud's Prod preset). Say so in any data-processing agreement.
 - **No cross-database joins, foreign keys or transactions in Postgres.** Anything that spans landlord and tenant takes two queries and isn't atomic.
 

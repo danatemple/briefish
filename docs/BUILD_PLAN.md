@@ -150,12 +150,17 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
   - **Decided:** provisioning a tenant fails until the template tenant is active, so a new tenant never silently starts without its defaults.
   - **Decided:** `tenants:migrate` includes deleted and deactivated tenants, so a restored tenant has an up-to-date schema.
   - the base seed now provisions template, acme and zenith through the real provisioning, and the test harness uses it. After each test the harness drops any tenant database other than those three, and any table a test created.
-  - roles are seeded by provisioning from 1.9. Purge doesn't yet clear the tenant's cache entries (1.6, when the cache prefix exists), email domains (1.11) or impersonation tokens (1.12). The lifecycle commands aren't audited until 1.13 (T13).
+  - roles are seeded by provisioning from 1.9. Purge doesn't yet clear email domains (1.11) or impersonation tokens (1.12); cache entries came with 1.6. The lifecycle commands aren't audited until 1.13 (T13).
   - `CloseAccount` came forward from the accounts work, because purge needs it. It ends sessions; deleting codes and impersonation tokens joins it with those tables.
-- [ ] **1.6 Tenant context.**
+- [x] **1.6 Tenant context.**
   - switch tasks for the database, cache prefix, filesystem prefix, the `spatie/laravel-permission` cache and rate-limiter keys, plus a helper that builds broadcast channel names (Reverb comes later)
   - queues tenant-aware by default. Landlord jobs are marked explicitly, and a job with no tenant fails rather than running in no tenant or the wrong one.
   - tests: a worker resets the tenant between jobs, a scheduled loop over tenants leaves no tenant current afterwards, and the cache and storage prefixes change with the tenant
+  - done as three switch tasks: `SwitchTenantDatabase`, `TenantCache` and `TenantFiles`, plus `TenantChannel::name()`. Queue tenant-awareness is Spatie's: a tenant-aware job that arrives with no tenant id is deleted and throws.
+  - **Decided:** the cache prefix is changed in place on the store (`tenant-<tenant id>-`), and a store that can't do that is refused. The rate limiter holds the same store, so its counters are per tenant with no task of their own. The database and Redis stores both qualify; the array store doesn't, so **tests now use the database cache store**.
+  - **Decided:** the `tenant` disk is the disk named by `TENANT_FILES_DISK` (default `local`) with its root moved to `tenants/<tenant id>`. Local and S3 disks both support `root`, so no extra Flysystem package is needed. With no tenant current the disk throws, as the tenant database does.
+  - purge now clears the tenant's cache entries (database store only; another store would need its own way to delete by prefix).
+  - the `spatie/laravel-permission` cache key moves to 1.9, when the package is installed.
 - [ ] **1.7 Auth on the apex domain.**
   - email first, then an emailed 6-digit code or a password
   - the same response whether or not the address has access
@@ -275,7 +280,7 @@ This order will be reviewed at the end of Stage 2.
 | Stage | State |
 |---|---|
 | 0 Skeleton | Done |
-| 1 Backend core | 1.1–1.5 done; 1.6 next |
+| 1 Backend core | 1.1–1.6 done; 1.7 next |
 | 2 Shell and e2e harness | Outline |
 | 3 First Cloud deployment | Outline |
 | 4+ Domains | Outline |

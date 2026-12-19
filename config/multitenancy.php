@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Models\Tenant;
 use App\Tenancy\SwitchTenantDatabase;
+use App\Tenancy\TenantCache;
+use App\Tenancy\TenantFiles;
 use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Events\CallQueuedListener;
 use Illuminate\Mail\SendQueuedMailable;
@@ -40,9 +42,8 @@ return [
      */
     'switch_tenant_tasks' => [
         SwitchTenantDatabase::class,
-        // \Spatie\Multitenancy\Tasks\PrefixCacheTask::class,
-        // \Spatie\Multitenancy\Tasks\SwitchRouteCacheTask::class,
-        // \Spatie\Multitenancy\Tasks\ForgetScopedInstancesTask::class,
+        TenantCache::class,
+        TenantFiles::class,
     ],
 
     /*

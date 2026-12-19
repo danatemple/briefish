@@ -6,7 +6,10 @@ use App\Enums\MembershipStatus;
 use App\Models\Membership;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Tenancy\TenantCache;
 use App\Tenancy\TenantDatabaseCreator;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 function purgeBeta(): void
@@ -41,13 +44,15 @@ it('T11: purges nothing unless the subdomain is typed again', function () {
         ->and(app(TenantDatabaseCreator::class)->exists($this->beta->database))->toBeTrue();
 });
 
-it('T11: removes the database, files and landlord rows of a deleted tenant', function () {
+it('T11: removes the database, files, cache entries and landlord rows of a deleted tenant', function () {
     Storage::fake();
     Storage::put("tenants/{$this->beta->id}/brief.pdf", 'pdf');
     Storage::put('tenants/'.tenant('acme')->id.'/brief.pdf', 'pdf');
     $max = account('multi.max@briefish.test');
     Membership::query()->create(['user_id' => $max->id, 'tenant_id' => $this->beta->id, 'status' => MembershipStatus::Active]);
     $max->forceFill(['last_tenant_id' => $this->beta->id])->save();
+    $this->beta->execute(fn () => Cache::forever('brands', 'beta brands'));
+    inTenant('acme', fn () => Cache::forever('brands', 'acme brands'));
     $this->beta->delete();
 
     purgeBeta();
@@ -56,6 +61,8 @@ it('T11: removes the database, files and landlord rows of a deleted tenant', fun
         ->and(Tenant::withTrashed()->whereKey($this->beta->id)->exists())->toBeFalse()
         ->and(Membership::query()->where('tenant_id', $this->beta->id)->exists())->toBeFalse()
         ->and($max->refresh()->last_tenant_id)->toBeNull();
+    expect(DB::connection('landlord')->table('cache')->where('key', 'like', TenantCache::prefix($this->beta).'%')->exists())->toBeFalse()
+        ->and(inTenant('acme', fn () => Cache::get('brands')))->toBe('acme brands');
     Storage::assertMissing("tenants/{$this->beta->id}/brief.pdf");
     Storage::assertExists('tenants/'.tenant('acme')->id.'/brief.pdf');
 });
