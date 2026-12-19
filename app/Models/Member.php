@@ -10,6 +10,7 @@ use App\Enums\MemberStatus;
 use App\Enums\Role;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Spatie\Multitenancy\Models\Concerns\UsesTenantConnection;
 use Spatie\Permission\Traits\HasRoles;
 
@@ -69,6 +70,12 @@ class Member extends Model
             'joined_at' => 'immutable_datetime',
             'removed_at' => 'immutable_datetime',
         ];
+    }
+
+    /** @return BelongsToMany<Brand, $this> */
+    public function brands(): BelongsToMany
+    {
+        return $this->belongsToMany(Brand::class)->withPivot('granted_by', 'created_at');
     }
 
     public function roleName(): ?Role

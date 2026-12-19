@@ -83,7 +83,7 @@ uuid primary keys (Laravel's ordered UUIDv7) and `timestamptz` timestamps throug
 |---|---|---|
 | `members` | id (= user id), name, email, status (`invited`, `active`, `removed`), kind (`person`, `superuser`), is_freelancer, capacity_hours (nullable: tenant standard), start_on, joined_at, removed_at, timestamps | `name` and `email` are copies for display, search and history. A `superuser` member exists only so that tenant rows can name a Superuser who acted there (see Q1). It isn't listed, assignable or scheduled. |
 | `brands` | id, name, colour, archived_at, timestamps | Name unique per tenant, ignoring case |
-| `brand_member` | brand_id, member_id, granted_by, created_at | Primary key on (brand_id, member_id) |
+| `brand_member` | brand_id, member_id, granted_by (member id), created_at | Primary key on (brand_id, member_id) |
 | `roles`, `permissions`, `model_has_roles`, `model_has_permissions`, `role_has_permissions` | `spatie/laravel-permission`, with uuid morph keys | The models are subclassed to use the tenant connection. The teams feature is off. |
 | `audit_log` | as the landlord table, without tenant_id | Tenant events |
 
@@ -225,11 +225,11 @@ Stage 1 builds brands, grants, and the mechanism that every brand-owned model wi
 
 | ID | Rule | Tests |
 |---|---|---|
-| B1 | A Tenant Admin can create, rename, recolour, archive and unarchive brands. Brands are never deleted. Names are unique per tenant, ignoring case. | each action; duplicate name refused; no delete route; non-admins refused |
+| B1 | A Tenant Admin (`tenant-settings.manage`) can create, rename, recolour, archive and unarchive brands. Brands are never deleted. Names are unique per tenant, ignoring case. Colours are `#rrggbb`. | each action; duplicate name refused; no delete route; non-admins refused |
 | B2 | A member sees a brand if they hold `brands.see-all` or have a grant for it. Superusers see every brand. | each role with and without grants |
 | B3 | A brand-owned model has a required brand, and a scope that limits queries to the brands the current member can see. Lists, search and lookups by id all go through it. | list, search and find by id for a granted and an ungranted brand |
 | B4 | An item in a brand the member can't see answers 404, exactly as for an item that doesn't exist. The brand's name never appears in any response to that member. | direct link to an ungranted item gives the not-found body; response contains no brand name |
-| B5 | Creating or moving an item into a brand needs access to that brand. | create in an ungranted brand refused |
+| B5 | Creating or moving an item into a brand needs access to that brand, and the brand must not be archived. A brand the member can't see is refused exactly like one that doesn't exist. | create in an ungranted brand refused |
 | B6 | Lists of brands offered to a member (pickers and filters alike) contain only brands they can see. Archived brands are left out of pickers but still shown on items that already have them. | picker contents per role; archived brand hidden from the picker, kept on the item |
 | B7 | Brand grants are set per member as a whole set, in one transaction, by someone with `people.manage`. Each change writes an audit entry listing the brands added and removed. | set replaced; failure leaves the old set; audit entry |
 

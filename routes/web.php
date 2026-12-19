@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Enums\Permission;
 use App\Http\Controllers\Auth\CodeLoginController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Auth\PasswordLoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
+use App\Http\Controllers\BrandController;
 use App\Http\Controllers\Profile\PasswordController;
 use App\Http\Controllers\TenantHomeController;
 use App\Http\Controllers\TenantPickerController;
@@ -37,4 +39,12 @@ Route::domain('{tenant}.'.config()->string('tenancy.apex_domain'))
     ->middleware(['auth', EnterTenant::class])
     ->group(function () {
         Route::get('/', TenantHomeController::class)->name('tenant.home');
+
+        Route::middleware('can:'.Permission::TenantSettingsManage->value)->controller(BrandController::class)->group(function () {
+            Route::get('/brands', 'index')->name('brands.index');
+            Route::post('/brands', 'store')->name('brands.store');
+            Route::patch('/brands/{brand}', 'update')->name('brands.update');
+            Route::post('/brands/{brand}/archive', 'archive')->name('brands.archive');
+            Route::post('/brands/{brand}/unarchive', 'unarchive')->name('brands.unarchive');
+        });
     });

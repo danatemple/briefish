@@ -206,12 +206,19 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
   - the parity snapshot is `tests/.pest/snapshots/Feature/People/RolesTest/`. Pest writes it on the first run; after a deliberate change, update it with `--update-snapshots` and review the diff.
   - refused role changes (R6) are audited with the audit log in 1.13.
   - `DROP DATABASE … WITH (FORCE)` is retried briefly: it can't end an autovacuum worker that has just started on a new database, which showed up as a rare test failure and could also fail a purge.
-- [ ] **1.10 Brands and brand access.**
+- [x] **1.10 Brands and brand access.**
   - brands (create, rename, archive; never deleted) and per-member brand grants
   - a reusable brand-scoping concern for brand-owned models, plus Policy helpers. Tenant Admins and Superusers see every brand, and everyone else needs a grant.
   - a brand someone can't see never reveals its name, including in "access denied" responses
   - a throwaway brand-owned test model proves the concern until Projects exist
   - brand configuration (tone of voice and so on) comes in a later stage
+  - done as: `Brand` and the `brand_member` grants in the tenant database; `BrandAccess` says who sees what (B2), what may be assigned (B5) and what pickers offer (B6); the `BelongsToBrand` concern gives a brand-owned model its `brand()` relation and the visibility scope. `SetBrandGrants` replaces a member's grants (B7). `BrandController` serves the B1 routes behind `tenant-settings.manage`. The `AssignableBrand` rule is for create and move. The throwaway model is `Tests\Fixtures\Models\TestBrandItem`.
+  - **Decided:** visibility is a global scope (`BrandVisibilityScope`) on `Brand` and on every brand-owned model, using the logged-in member. Lists, search and route-model binding are filtered without anyone remembering to, and an unseen item is a plain 404 (B4). With nobody logged in (queued jobs, console) nothing is filtered, because that code acts for the system. `BrandAccess::visibleTo()` checks someone other than the logged-in member.
+  - **Decided:** brand management needs `tenant-settings.manage`. A brand someone can't see answers 404 on the management routes too, before the permission check.
+  - **Decided:** an archived brand can't be chosen for a new item or a move (B5), even by someone who sees every brand. Items already in it keep it.
+  - brand names are unique ignoring case through a `lower(name)` unique index, checked in validation first. Colours are stored as lower-case `#rrggbb`.
+  - grants name who granted them (`granted_by`, a member id). The B7 audit entry comes with 1.13; `SetBrandGrants` returns the brands added and removed for it. Setting grants from the People page, behind `people.manage`, comes with 1.11.
+  - PHPStan now also analyses `tests/Fixtures`, so the brand concern is checked through the test model that uses it.
 - [ ] **1.11 People management.**
   - invite a new account (shown as "Invited" until they sign up) and invite an existing account to another tenant (accept or decline)
   - admin-created users with role, brand access, capacity and start day, saved as one transaction
@@ -303,7 +310,7 @@ This order will be reviewed at the end of Stage 2.
 | Stage | State |
 |---|---|
 | 0 Skeleton | Done |
-| 1 Backend core | 1.1–1.9 done; 1.10 next |
+| 1 Backend core | 1.1–1.10 done; 1.11 next |
 | 2 Shell and e2e harness | Outline |
 | 3 First Cloud deployment | Outline |
 | 4+ Domains | Outline |

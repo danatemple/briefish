@@ -48,3 +48,10 @@ A decision made during the build goes into the design or the port plan, not only
 - Check permissions with the enum: `Gate::allows(Permission::PeopleManage)`, `Gate::authorize(Permission::WorkEdit)`, or in a policy `Gate::forUser($user)->allows(...)`. `Gate::before` answers every ability that is a `Permission` from `MemberPermissions`; other abilities go to their policies.
 - Don't call Spatie's `hasPermissionTo()` on `User`: the landlord account has no roles. Roles and permissions belong to the tenant's `Member`.
 - A grant change is an edit to `Role::permissions()`. `tenants:migrate` syncs it into every tenant, and the parity snapshot test fails until it is updated with `--update-snapshots`.
+
+## Brands
+
+- A model owned by a brand gets a required `brand_id` and `use BelongsToBrand`. Its queries then return only rows in brands the logged-in member can see, including route-model binding, so an unseen item is a 404 like a missing one. Don't add brand filters by hand.
+- With nobody logged in (jobs, console) the scope filters nothing. To check someone else, use `app(BrandAccess::class)->visibleTo($query, $user)`.
+- Validate a brand chosen for a new or moved item with `new AssignableBrand($user)`. Offer brands from `BrandAccess::offeredTo($user)`.
+- In tests, a query run while `actingAs()` someone is filtered for them; use `withoutGlobalScopes()` to read everything.
