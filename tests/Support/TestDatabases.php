@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
-use App\Enums\TenantStatus;
-use App\Models\Tenant;
-use App\Tenancy\TenantDatabaseName;
+use App\Tenancy\SqlTenantDatabaseCreator;
 use Database\Seeders\BaseWorldSeeder;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Events\QueryExecuted;
@@ -25,7 +23,8 @@ use stdClass;
  */
 final class TestDatabases
 {
-    public const array TENANTS = ['acme' => 'Acme', 'zenith' => 'Zenith'];
+    /** The tenants the base seed provisions. Any other tenant database a test creates is dropped after it. */
+    public const array TENANTS = ['template', 'acme', 'zenith'];
 
     private const string RESTORE_CONNECTION = 'test_restore';
 
@@ -75,6 +74,7 @@ final class TestDatabases
         config([
             'database.connections.landlord.database' => $landlord,
             'tenancy.database_prefix' => self::prefix(),
+            'tenancy.migration_paths' => ['database/migrations/tenant', 'tests/Fixtures/migrations/tenant'],
             'database.connections.'.self::RESTORE_CONNECTION => config('database.connections.landlord'),
         ]);
 
@@ -84,27 +84,9 @@ final class TestDatabases
     private static function prepare(): void
     {
         self::createDatabaseIfMissing(self::prefix().'landlord', via: 'postgres');
+        self::dropTenantDatabasesExcept([]);
 
         Artisan::call('migrate:fresh', ['--database' => 'landlord', '--force' => true]);
-
-        foreach (self::TENANTS as $subdomain => $name) {
-            $tenant = Tenant::query()->create([
-                'name' => $name,
-                'subdomain' => $subdomain,
-                'database' => TenantDatabaseName::for($subdomain),
-                'status' => TenantStatus::Active,
-            ]);
-
-            self::createDatabaseIfMissing($tenant->database, via: self::prefix().'landlord');
-
-            $tenant->execute(fn () => Artisan::call('migrate:fresh', [
-                '--database' => 'tenant',
-                '--path' => [database_path('migrations/tenant'), base_path('tests/Fixtures/migrations/tenant')],
-                '--realpath' => true,
-                '--force' => true,
-            ]));
-        }
-
         Artisan::call('db:seed', ['--class' => BaseWorldSeeder::class, '--force' => true]);
 
         foreach (self::databases() as $database) {
@@ -117,11 +99,15 @@ final class TestDatabases
     /** @return list<string> */
     private static function databases(): array
     {
-        return [self::prefix().'landlord', ...array_map(self::tenantDatabase(...), array_keys(self::TENANTS))];
+        return [self::prefix().'landlord', ...array_map(self::tenantDatabase(...), self::TENANTS)];
     }
 
     private static function restoreDirty(): void
     {
+        if (isset(self::$dirty[self::prefix().'landlord'])) {
+            self::dropTenantDatabasesExcept(array_map(self::tenantDatabase(...), self::TENANTS));
+        }
+
         foreach (array_keys(self::$dirty) as $database) {
             if (isset(self::$snapshots[$database])) {
                 self::restore(self::connectionTo($database), self::$snapshots[$database]);
@@ -129,6 +115,16 @@ final class TestDatabases
         }
 
         self::$dirty = [];
+    }
+
+    /** @param list<string> $keep */
+    private static function dropTenantDatabasesExcept(array $keep): void
+    {
+        $databases = app(SqlTenantDatabaseCreator::class);
+
+        foreach (array_diff($databases->namesStartingWith(self::tenantDatabase('')), $keep) as $database) {
+            $databases->drop($database);
+        }
     }
 
     private static function createDatabaseIfMissing(string $database, string $via): void
@@ -173,6 +169,10 @@ final class TestDatabases
             return;
         }
 
+        foreach (array_diff(self::tablesInInsertOrder($connection), $snapshot['order']) as $created) {
+            $connection->statement('drop table "'.$created.'" cascade');
+        }
+
         $quoted = implode(', ', array_map(fn (string $table): string => '"'.$table.'"', $snapshot['order']));
         $connection->statement("truncate table {$quoted} restart identity cascade");
 
@@ -195,8 +195,8 @@ final class TestDatabases
     }
 
     /**
-     * Every table except the migrations table, ordered so that a table comes after
-     * the tables its foreign keys point at.
+     * Every table, ordered so that a table comes after the tables its foreign keys
+     * point at.
      *
      * @return list<string>
      */
@@ -206,7 +206,7 @@ final class TestDatabases
             fn (stdClass $row): string => $row->table_name,
             $connection->select(<<<'SQL'
                 select table_name from information_schema.tables
-                where table_schema = 'public' and table_type = 'BASE TABLE' and table_name <> 'migrations'
+                where table_schema = 'public' and table_type = 'BASE TABLE'
                 order by table_name
                 SQL),
         );

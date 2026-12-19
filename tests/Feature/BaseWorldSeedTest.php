@@ -4,10 +4,20 @@ declare(strict_types=1);
 
 use App\Enums\MembershipStatus;
 use App\Enums\MemberStatus;
+use App\Enums\TenantStatus;
 use App\Models\Member;
+use App\Models\Tenant;
 use App\Models\User;
 use Database\Seeders\BaseWorldSeeder;
 use Illuminate\Support\Facades\Hash;
+
+it('provisions the template, acme and zenith, all active', function () {
+    expect(Tenant::query()->orderBy('subdomain')->pluck('status', 'subdomain')->all())->toBe([
+        'acme' => TenantStatus::Active,
+        'template' => TenantStatus::Active,
+        'zenith' => TenantStatus::Active,
+    ]);
+});
 
 it('gives every active persona the shared dev password', function () {
     expect(Hash::check(BaseWorldSeeder::PASSWORD, account('admin.ada@acme.test')->password ?? ''))->toBeTrue()

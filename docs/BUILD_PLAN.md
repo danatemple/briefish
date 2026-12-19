@@ -136,7 +136,7 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
   - a check constraint keeps emails lower-case and trimmed in the database as well as in the model
   - the tenant `members` table, whose id is the account's id. An architecture test keeps tenant models from referring to `User`.
   - `user:create-superuser` and `user:revoke-superuser`. They aren't audited yet; 1.13 adds that (X1, A3).
-- [ ] **1.5 Tenants and provisioning.**
+- [x] **1.5 Tenants and provisioning.**
   - the tenant model with status (provisioning, active, failed, deactivated, deleted), template and demo flags, subdomain and database name
   - subdomain validation: length, characters, and reserved names such as `www`, `app`, `api`, `admin` and `mail`
   - the `TenantDatabaseCreator` interface with the SQL driver. The Cloud API driver waits for the Stage 3 checks.
@@ -145,6 +145,13 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
   - commands to migrate tenants one at a time and to report each tenant's migration status
   - deactivate, delete (soft), restore and purge as services with artisan commands. The System Settings UI comes in Stage 2.
   - purge drops the database, removes the tenant's files and cache entries, removes its landlord rows, and closes accounts left with no tenant
+  - done as: `TenantProvisioner` runs the steps in `TenantProvisioner::STEPS` (create the database, migrate, copy the template's tables) under a lock, and records a failure on the tenant instead of throwing. Template tables are listed in `config/tenancy.php`, parents first.
+  - **Decided:** `tenant:create` refuses a subdomain whose database already exists, because a database left behind would hand its old rows to the new tenant. `tenants:fresh --seed` (refused in production) drops the dev tenant databases and rebuilds the world.
+  - **Decided:** provisioning a tenant fails until the template tenant is active, so a new tenant never silently starts without its defaults.
+  - **Decided:** `tenants:migrate` includes deleted and deactivated tenants, so a restored tenant has an up-to-date schema.
+  - the base seed now provisions template, acme and zenith through the real provisioning, and the test harness uses it. After each test the harness drops any tenant database other than those three, and any table a test created.
+  - roles are seeded by provisioning from 1.9. Purge doesn't yet clear the tenant's cache entries (1.6, when the cache prefix exists), email domains (1.11) or impersonation tokens (1.12). The lifecycle commands aren't audited until 1.13 (T13).
+  - `CloseAccount` came forward from the accounts work, because purge needs it. It ends sessions; deleting codes and impersonation tokens joins it with those tables.
 - [ ] **1.6 Tenant context.**
   - switch tasks for the database, cache prefix, filesystem prefix, the `spatie/laravel-permission` cache and rate-limiter keys, plus a helper that builds broadcast channel names (Reverb comes later)
   - queues tenant-aware by default. Landlord jobs are marked explicitly, and a job with no tenant fails rather than running in no tenant or the wrong one.
@@ -268,7 +275,7 @@ This order will be reviewed at the end of Stage 2.
 | Stage | State |
 |---|---|
 | 0 Skeleton | Done |
-| 1 Backend core | 1.1–1.4 done; 1.5 next |
+| 1 Backend core | 1.1–1.5 done; 1.6 next |
 | 2 Shell and e2e harness | Outline |
 | 3 First Cloud deployment | Outline |
 | 4+ Domains | Outline |

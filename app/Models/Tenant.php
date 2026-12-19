@@ -55,6 +55,17 @@ class Tenant extends SpatieTenant
         ];
     }
 
+    /**
+     * @template TResult
+     *
+     * @param  callable(static): TResult  $callable
+     * @return TResult
+     */
+    public function execute(callable $callable): mixed
+    {
+        return parent::execute($callable);
+    }
+
     public function getDatabaseName(): string
     {
         return $this->database;

@@ -12,4 +12,13 @@ return [
         'www', 'app', 'api', 'admin', 'mail', 'static', 'assets', 'system', 'template',
     ],
 
+    // Relative to the project root.
+    'migration_paths' => [
+        'database/migrations/tenant',
+    ],
+
+    // Tables copied from the template tenant into each new tenant, parents before the
+    // tables that refer to them.
+    'template_tables' => [],
+
 ];

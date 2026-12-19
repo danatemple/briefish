@@ -23,10 +23,23 @@ ln -s env_briefish .env
 
 composer setup          # composer install, npm install, npm run build
 php artisan key:generate
-php artisan migrate
+php artisan tenants:fresh --seed
 ```
 
-Tenant databases are named `<TENANT_DATABASE_PREFIX>tenant_<subdomain>`, so in dev a tenant `acme` lives in `briefish_tenant_acme`. Tests create and migrate their own databases (`briefish_test_*`, or `briefish_test<N>_*` per process with `--parallel`) on first run.
+`tenants:fresh --seed` rebuilds the whole dev world: it drops the dev tenant databases, runs `migrate:fresh` on the landlord, then the base seed provisions the `template`, `acme` and `zenith` tenants and adds the people listed in [the Stage 1 spec](docs/specs/01-tenancy-auth-people.md#base-seed). Every seeded password is `briefish-dev-password`. Run it again whenever you want a clean world; plain `migrate:fresh` would leave the old tenant databases behind, and new tenants refuse a name whose database already exists.
+
+Tenant databases are named `<TENANT_DATABASE_PREFIX>tenant_<subdomain>`, so in dev a tenant `acme` lives in `briefish_tenant_acme`. Tests build their own databases the same way (`briefish_test_*`, or `briefish_test<N>_*` per process with `--parallel`) when each test process starts.
+
+### Tenant commands
+
+| Command | What it does |
+|---|---|
+| `tenant:create <subdomain> <name> [--demo]` | Registers the tenant and queues its provisioning (run `composer dev`, or `php artisan queue:work`, for the queue) |
+| `tenant:provision <subdomain>` | Runs provisioning again, now, for a tenant that failed or never finished |
+| `tenant:create-template` | Creates and provisions the template tenant. Only one can exist. |
+| `tenant:rename`, `tenant:deactivate`, `tenant:reactivate` | Display name and status |
+| `tenant:delete`, `tenant:restore`, `tenant:purge` | Soft delete, undo it, and remove for good (asks for the subdomain again) |
+| `tenants:migrate`, `tenants:status` | Run, or list, pending tenant migrations, one tenant at a time |
 
 ## Running
 

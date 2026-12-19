@@ -4,23 +4,25 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use App\Actions\Accounts\CloseAccount;
+use App\Actions\Tenants\CreateTenant;
 use App\Enums\MembershipStatus;
 use App\Enums\MemberStatus;
+use App\Enums\TenantStatus;
 use App\Models\Member;
 use App\Models\Membership;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Tenancy\Provisioning\TenantProvisioner;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use RuntimeException;
 
 /**
- * The standard world shared by Pest and the Playwright lanes: two customer tenants and
+ * The standard world shared by Pest and the Playwright lanes: the template, two customer tenants and
  * one person for each role and edge case. Names start with the role, so typing the role
  * finds the person. See docs/specs/01-tenancy-auth-people.md, "Base seed".
- *
- * The tenants acme and zenith must already exist and be migrated.
  */
 class BaseWorldSeeder extends Seeder
 {
@@ -59,15 +61,17 @@ class BaseWorldSeeder extends Seeder
         ]],
     ];
 
+    public function __construct(
+        private readonly CreateTenant $createTenant,
+        private readonly TenantProvisioner $provisioner,
+        private readonly CloseAccount $closeAccount,
+    ) {}
+
     public function run(): void
     {
         $password = Hash::make(self::PASSWORD);
         $joined = CarbonImmutable::parse(self::START_DAY.' 09:00', 'UTC');
-        $tenants = Tenant::query()->whereIn('subdomain', ['acme', 'zenith'])->get()->keyBy('subdomain');
-
-        if ($tenants->count() !== 2) {
-            throw new RuntimeException('The base seed needs the acme and zenith tenants to exist and be migrated.');
-        }
+        $tenants = $this->provisionTenants();
 
         foreach (self::PEOPLE as $email => $person) {
             $neverLoggedIn = $person['never_logged_in'] ?? false;
@@ -106,10 +110,28 @@ class BaseWorldSeeder extends Seeder
             }
 
             if ($closed) {
-                $user->email = "closed-{$user->id}@closed.invalid";
-                $user->closed_at = $joined->addMonth();
-                $user->save();
+                $this->closeAccount->handle($user);
             }
         }
+    }
+
+    /** @return array<string, Tenant> */
+    private function provisionTenants(): array
+    {
+        $tenants = [
+            'template' => $this->createTenant->template(),
+            'acme' => $this->createTenant->handle('acme', 'Acme'),
+            'zenith' => $this->createTenant->handle('zenith', 'Zenith'),
+        ];
+
+        foreach ($tenants as $tenant) {
+            $this->provisioner->provision($tenant);
+
+            if ($tenant->status !== TenantStatus::Active) {
+                throw new RuntimeException("Provisioning {$tenant->subdomain} failed: {$tenant->provisioning_error}");
+            }
+        }
+
+        return $tenants;
     }
 }
