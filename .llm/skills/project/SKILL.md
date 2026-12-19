@@ -9,3 +9,29 @@ That repo is "live" and can be used to run a local reference server (typically a
 
 You can add code there for probing or whatever purpose needed - the initial pre-port state is at tag "reference-final-1".
 
+## Where things are decided
+
+- `docs/BRIEFISH_DESIGN.md`: what the product does
+- `docs/LARAVEL_PORT_PLAN.md`: architecture and technical decisions
+- `docs/BUILD_PLAN.md`: build stages, slices and their status. Tick a slice off when it lands.
+- `docs/specs/`: the behaviour spec for each stage, written and reviewed before its slices are built
+
+A decision made during the build goes into the design or the port plan, not only into code or a commit message.
+
+## Running locally
+
+- Services: `docker compose -f docker/dev/compose.yaml up -d --wait` (Postgres 17 on 5433, Mailpit SMTP 1026 and UI on 8026)
+- App: `composer dev`, then http://briefish.localhost:8300. Tenants are at `<tenant>.briefish.localhost:8300`.
+- The env file is `env_briefish`; `.env` is a symlink to it. Edit the real file.
+- psql: `docker compose -f docker/dev/compose.yaml exec db psql -U briefish -d briefish_landlord`
+- The app's database role is not a superuser, on purpose. Don't work around a permission error by switching to `postgres`.
+
+## Checks
+
+`composer check` must pass before a slice is done. See `.llm/skills/linting/SKILL.md`.
+
+## Users and members
+
+- **User** (`users` table, landlord database) is the account: email, password, Superuser flag, SSO identities. It's what `auth()->user()` returns.
+- **Member** (`members` table, tenant database) is a person within one tenant: role, freelancer flag, capacity, start day, brand access. Its id is the user's uuid.
+- Tenant code works with `Member`. Tenant models never relate to `User`, because it lives in another database.

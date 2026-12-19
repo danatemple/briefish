@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Foundation\DevCommands;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
@@ -26,6 +27,15 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->configureDevServer();
+    }
+
+    protected function configureDevServer(): void
+    {
+        $port = parse_url(config()->string('app.url'), PHP_URL_PORT) ?? 8000;
+
+        // *.localhost resolves to ::1 only on some machines, so listen on IPv6 as well as IPv4.
+        DevCommands::artisan("serve --host=[::] --port={$port}", 'server');
     }
 
     /**
