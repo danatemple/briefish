@@ -174,6 +174,7 @@ Features:
   * Placement order is: pinned tasks, then dependencies, then milestone priority, then creation time.
 * **Dependencies** are optional. A Task can depend on one or more other Tasks in the same Project, and is then scheduled after them. Dependencies between projects aren't allowed. A dependency that would create a loop is refused when it is set. If a loop somehow exists anyway, only the tasks involved are left unscheduled and flagged. Everyone else's schedule is still worked out.
 * **Unassignable time.** Holidays, meetings and other unassignable time can be added to the schedule, and work is placed around it. These "bookings" can be one-off or repeat daily or weekly, and can be all-day or timed. A booking can have several attendees.
+  * Instead of attendees, a booking can be marked **all in tenant**, e.g. for a company closure. It then applies to everyone who is scheduled in the tenant, freelancers included, and to people who join after it was created. Like any booking, it is an expectation that each person confirms or corrects when registering time. Only Planners and Tenant Admins can create one.
   * A manager can fill in a Creator's fixed items for the week in one go, using a week grid.
   * Cancelling one occurrence of a repeating booking leaves the others alone. Editing a series changes only the future occurrences.
   * Past bookings are never deleted, because time registrations refer to them.
@@ -188,12 +189,13 @@ Impossible configurations, such as dependency loops, are caught when they are se
 
 Working time:
 
-* The tenant sets its time zone, working days (default Monday to Friday), day start and standard bookable hours per day. There is no list of public holidays: days off, including company closures, are entered as bookings.
+* The tenant sets its time zone, working days (default Monday to Friday), day start and standard bookable hours per day. There is no list of public holidays: days off are entered as bookings, and company closures as all-in-tenant bookings.
 * Each person has a capacity in hours per day, which defaults to the tenant standard.
 * A person's start day: no work is scheduled, and no time registration is asked for, before it.
 
 ## Time registration
 
+* **The schedule is an expectation; registration is the record.** Everything on the schedule, Tasks and bookings alike, is only what is expected to happen until the person registers their time. So every working day is registered, including days covered by a booking such as a holiday or a company closure. Someone who works 2 hours on a closure day registers those 2 hours on the Task and the other 6 on the closure. Someone who doesn't work confirms the 8 hours off. Because the registration screen is pre-filled from the schedule, a day that went as planned takes one click to confirm.
 * Time is registered per person, per day, per subject. The subject is a Task, a booking, or a plain work type (e.g. "admin"). There are no clock times.
 * **Registration screen.** It shows the working days still owed, from the person's first unregistered day up to today. It is pre-filled from what the scheduler planned for those days. Confirming writes the hours for each day and marks the day complete, all in one step. Confirming the same day twice doesn't double the hours.
 * Each task row also asks for **time remaining**. Rows can be added for unscheduled work. Each row can be flagged "unscheduled work came up", with a note. The flag goes to the person's Planners.
