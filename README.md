@@ -20,9 +20,9 @@ docker compose -f docker/dev/compose.yaml up -d --wait
 # Env file: the real file is env_briefish, and .env is a symlink to it
 cp .env.example env_briefish
 ln -s env_briefish .env
-php artisan key:generate
 
 composer setup          # composer install, npm install, npm run build
+php artisan key:generate
 php artisan migrate
 ```
 
