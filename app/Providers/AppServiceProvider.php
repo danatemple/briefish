@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Tenancy\SwitchTenantDatabase;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\DevCommands;
 use Illuminate\Support\Facades\Date;
@@ -18,7 +19,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        SwitchTenantDatabase::refuseConnectionsWithoutTenant(config()->string('multitenancy.tenant_database_connection_name'));
     }
 
     /**

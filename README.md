@@ -26,11 +26,7 @@ php artisan key:generate
 php artisan migrate
 ```
 
-Tests use their own database, which has to exist once:
-
-```bash
-docker compose -f docker/dev/compose.yaml exec db psql -U briefish -d briefish_landlord -c 'create database briefish_test'
-```
+Tenant databases are named `<TENANT_DATABASE_PREFIX>tenant_<subdomain>`, so in dev a tenant `acme` lives in `briefish_tenant_acme`. Tests create and migrate their own databases (`briefish_test_*`, or `briefish_test<N>_*` per process with `--parallel`) on first run.
 
 ## Running
 

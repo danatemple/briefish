@@ -68,6 +68,8 @@ export default defineConfig({
             '*.code-workspace',
             'docker/**',
             'composer.json',
+            'boost.json',
+            '.mcp.json',
             'resources/js/components/ui/*',
             'resources/js/generated/**',
             'resources/views/mail/*',

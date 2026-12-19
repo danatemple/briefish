@@ -343,7 +343,7 @@ Tenants: the template tenant, `acme` and `zenith`, all active. Brands: acme has 
 
 ## Test approach
 
-- **Databases.** One landlord and the acme and zenith tenant databases, with the configured prefix and the parallel-process token, migrated once per run. How each test resets them is decided in slice 1.2 (transactions or truncation), and recorded here.
+- **Databases.** One landlord and the acme and zenith tenant databases, with the configured prefix and the parallel-process token, migrated and seeded once per process (`tests/Support/TestDatabases.php`). Before each test, any database the previous test wrote to is truncated and refilled from a snapshot taken after seeding. Per-test transactions don't work, because switching tenant purges the tenant connection and its transaction with it (decided in slice 1.2, with timings in the build plan).
 - **Provisioning tests** create and drop real databases in their own group, with names that can't clash with the fixed ones.
 - **Helpers.** `inTenant($tenant, fn)`, `actingAsMember($email)`, `onTenantDomain($tenant)`, and helpers that assert the standard 404 and the standard login responses.
 - **Naming.** Test names start with the rule ID, e.g. `it('E4: refuses a removed member with the standard 404')`, so each rule can be traced to its tests.

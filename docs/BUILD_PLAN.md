@@ -119,14 +119,15 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
 ### Slices
 
 - [x] **1.1 Behaviour spec.** Write `docs/specs/01-tenancy-auth-people.md`, covering the inventory rows in `01-auth-tenancy-shell.md` and the people, roles and brand-access parts of `02-people-roles-brands.md` that fall in this stage. It lists every rule with its test. Reviewed before 1.2 starts. *Reviewed 2026-12-19.*
-- [ ] **1.2 Connections and test harness.**
-  - landlord and tenant connections, and `spatie/laravel-multitenancy` 4.x in multi-database mode
-  - a Pest architecture test that every model uses `UsesLandlordConnection` or `UsesTenantConnection`
-  - test databases: one landlord and two fixed tenant databases, migrated once per run, with names that carry the process token so `--parallel` works
-  - a configurable prefix on every database name (landlord and `tenant_<subdomain>`), so dev, each test process and later each e2e lane get their own set on the one Postgres server, e.g. `test3_tenant_acme`
-  - **spike:** how each test is reset. Option A: wrap each test in transactions on every connection it touches. This needs a database switch that keeps one connection per tenant, because Spatie's switch task purges the tenant connection and would throw the open transaction away. Option B: `DatabaseTruncation` across connections. Pick on speed and simplicity, and record the choice.
-  - tests that create real databases (provisioning) run in their own group and drop what they create
-  - helpers such as `inTenant($tenant, fn () => ...)` and `actingAsMember(...)`
+- [x] **1.2 Connections and test harness.** Done 2026-12-19.
+  - `landlord` (the default) and `tenant` connections, and `spatie/laravel-multitenancy` 4.4 in multi-database mode, with our own `SwitchTenantDatabase` task
+  - **a guard Spatie doesn't have:** with no current tenant, Spatie leaves the tenant connection with no database name, and Postgres then connects to a database named after the role, which may exist. Our task makes any use of the tenant connection without a current tenant throw `NoCurrentTenant` instead (C3).
+  - tenant databases are `<prefix>tenant_<subdomain>`, with the prefix from `TENANT_DATABASE_PREFIX` (`briefish_` in dev)
+  - a Pest architecture test that every model declares its connection (C1), and a schema test for `tenant_id` (C2)
+  - test databases: a landlord plus `acme` and `zenith`, created and migrated once per process, named per process for `--parallel` (`briefish_test3_tenant_acme`)
+  - tests-only tenant migrations and a `TestWidget` model in `tests/Fixtures`, for proving tenancy mechanics before real tenant models exist
+  - helpers `tenant('acme')` and `inTenant('acme', fn () => ...)`
+  - **test reset decided: snapshot and restore.** After building the databases, the harness keeps a copy of every row. Before each test it truncates and refills only the databases the previous test wrote to. Measured: about 16 ms per database written, nothing for a test that only reads, 56 ms when a test writes to the landlord and both tenants. Per-test transactions would cost 0.25 ms but can't work here: Spatie purges the tenant connection on every switch, which drops the open transaction, and later writes would then persist between tests. If the restore gets slow as tables are added, it can be narrowed to the tables a test wrote to.
 - [ ] **1.3 Base seed (personas).** One seeder that builds the standard world. Pest uses it from this stage, and it becomes the base seed for the Playwright lanes in Stage 2, so the people in unit tests and acceptance tests are the same. Proposed contents:
   - the template tenant
   - two customer tenants, `acme` and `zenith`
@@ -266,7 +267,7 @@ This order will be reviewed at the end of Stage 2.
 | Stage | State |
 |---|---|
 | 0 Skeleton | Done |
-| 1 Backend core | Spec reviewed; slice 1.2 in progress |
+| 1 Backend core | 1.1 and 1.2 done; 1.3 next |
 | 2 Shell and e2e harness | Outline |
 | 3 First Cloud deployment | Outline |
 | 4+ Domains | Outline |
