@@ -25,13 +25,14 @@ function linkFor(Browser $admin, string $subdomain, string $targetEmail): string
     return requestLink($admin, $subdomain, $targetEmail)->assertOk()->json('url');
 }
 
+/** The admin issues the link in their own browser and opens it in a private window, which is returned. */
 function impersonating(string $adminEmail, string $subdomain, string $targetEmail): Browser
 {
-    $browser = loggedInBrowser($adminEmail);
-    $url = linkFor($browser, $subdomain, $targetEmail);
-    $browser->post($url)->assertRedirect(tenantUrl($subdomain));
+    $url = linkFor(loggedInBrowser($adminEmail), $subdomain, $targetEmail);
+    $privateWindow = browser();
+    $privateWindow->post($url)->assertRedirect(tenantUrl($subdomain));
 
-    return $browser;
+    return $privateWindow;
 }
 
 function currentUserId(Browser $browser, string $subdomain): ?string
@@ -90,61 +91,62 @@ it('IM2: issues a single link valid for 5 minutes, storing only a hash of its to
 });
 
 it('IM3: shows a confirmation page that uses nothing up, and the POST uses the token once', function () {
-    $ada = loggedInBrowser('admin.ada@acme.test');
-    $url = linkFor($ada, 'acme', 'creator.cai@acme.test');
+    $url = linkFor(loggedInBrowser('admin.ada@acme.test'), 'acme', 'creator.cai@acme.test');
+    $privateWindow = browser();
 
-    $ada->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+    $privateWindow->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
         ->component('impersonation/confirm')
         ->where('targetName', 'Creator Cai')
-        ->where('tenantName', 'Acme'));
-    $ada->get($url)->assertOk();
+        ->where('tenantName', 'Acme')
+        ->where('replacesSession', false));
+    $privateWindow->get($url)->assertOk();
 
     expect(ImpersonationToken::query()->sole()->consumed_at)->toBeNull();
 
-    $ada->post($url)->assertRedirect(tenantUrl('acme'));
+    $privateWindow->post($url)->assertRedirect(tenantUrl('acme'));
     expect(ImpersonationToken::query()->sole()->consumed_at)->not->toBeNull();
 
-    $again = loggedInBrowser('admin.ada@acme.test');
-    $again->get($url)->assertNotFound();
-    $again->post($url)->assertNotFound();
+    $another = browser();
+    $another->get($url)->assertNotFound();
+    $another->post($url)->assertNotFound();
 });
 
 it('IM3: refuses an expired link', function () {
-    $ada = loggedInBrowser('admin.ada@acme.test');
-    $url = linkFor($ada, 'acme', 'creator.cai@acme.test');
+    $url = linkFor(loggedInBrowser('admin.ada@acme.test'), 'acme', 'creator.cai@acme.test');
 
     $this->travel(Impersonation::LINK_MINUTES)->minutes();
     $this->travel(1)->second();
 
-    $ada->get($url)->assertNotFound();
-    $ada->post($url)->assertNotFound();
+    browser()->get($url)->assertNotFound();
+    browser()->post($url)->assertNotFound();
 });
 
-it('IM3: works only in the session of whoever issued it', function () {
-    $url = linkFor(loggedInBrowser('admin.ada@acme.test'), 'acme', 'creator.cai@acme.test');
-
-    $sam = loggedInBrowser('super.sam@briefish.test');
-    $sam->get($url)->assertNotFound();
-    $sam->post($url)->assertNotFound();
-    browser()->post($url)->assertRedirect(route('login'));
-
-    expect(ImpersonationToken::query()->sole()->consumed_at)->toBeNull();
-});
-
-it('IM4: turns the session into one as the target, recording the real person', function () {
+it('IM4: starts a session as the target in a private window, leaving the admin\'s own session as it was', function () {
     $ada = loggedInBrowser('admin.ada@acme.test');
     $adaSession = $ada->sessionId();
-    $url = linkFor($ada, 'acme', 'creator.cai@acme.test');
+    $privateWindow = browser();
 
-    $ada->post($url);
+    $privateWindow->post(linkFor($ada, 'acme', 'creator.cai@acme.test'));
 
-    expect(currentUserId($ada, 'acme'))->toBe(account('creator.cai@acme.test')->id)
-        ->and($ada->sessionId())->not->toBe($adaSession)
-        ->and(DB::table('sessions')->where('user_id', account('admin.ada@acme.test')->id)->exists())->toBeFalse();
+    expect(currentUserId($privateWindow, 'acme'))->toBe(account('creator.cai@acme.test')->id)
+        ->and(currentUserId($ada, 'acme'))->toBe(account('admin.ada@acme.test')->id)
+        ->and($ada->sessionId())->toBe($adaSession);
 
-    $ada->get(tenantUrl('acme'))->assertInertia(fn (AssertableInertia $page) => $page
+    $privateWindow->get(tenantUrl('acme'))->assertInertia(fn (AssertableInertia $page) => $page
         ->where('impersonation.impersonatorName', 'Admin Ada')
         ->where('impersonation.endsAt', null));
+    $ada->get(tenantUrl('acme'))->assertInertia(fn (AssertableInertia $page) => $page->where('impersonation', null));
+});
+
+it('IM4: says when the link was opened in a logged-in window, and replaces that session if used there', function () {
+    $ada = loggedInBrowser('admin.ada@acme.test');
+    $url = linkFor($ada, 'acme', 'creator.cai@acme.test');
+
+    $ada->get($url)->assertInertia(fn (AssertableInertia $page) => $page->where('replacesSession', true));
+    $ada->post($url)->assertRedirect(tenantUrl('acme'));
+
+    expect(currentUserId($ada, 'acme'))->toBe(account('creator.cai@acme.test')->id)
+        ->and(DB::table('sessions')->where('user_id', account('admin.ada@acme.test')->id)->exists())->toBeFalse();
 });
 
 it('IM4: records an impersonation login for the target without touching their last login', function () {
@@ -158,35 +160,34 @@ it('IM4: records an impersonation login for the target without touching their la
 });
 
 it('IM4: keeps the session to its tenant, the picker included', function () {
-    $sam = impersonating('super.sam@briefish.test', 'acme', 'multi.max@briefish.test');
+    $privateWindow = impersonating('super.sam@briefish.test', 'acme', 'multi.max@briefish.test');
 
-    $sam->get(tenantUrl('zenith'))->assertNotFound();
-    $sam->get('/tenants')->assertRedirect(tenantUrl('acme'));
-    $sam->get(tenantUrl('acme'))->assertOk();
+    $privateWindow->get(tenantUrl('zenith'))->assertNotFound();
+    $privateWindow->get('/tenants')->assertRedirect(tenantUrl('acme'));
+    $privateWindow->get(tenantUrl('acme'))->assertOk();
 });
 
 it('IM4: refuses acting for the account or impersonating again', function () {
-    $sam = impersonating('super.sam@briefish.test', 'acme', 'admin.ada@acme.test');
+    $privateWindow = impersonating('super.sam@briefish.test', 'acme', 'admin.ada@acme.test');
     $invitation = account('planner.pia@acme.test')->memberships()->where('status', 'pending')->sole();
 
-    $sam->post(route('invitations.accept', $invitation))->assertForbidden();
-    $sam->post(route('invitations.decline', $invitation))->assertForbidden();
-    $sam->post('/profile', ['_method' => 'PATCH', 'name' => 'Changed', 'email_digest' => false])->assertForbidden();
-    $sam->put('/profile/password', ['current_password' => 'briefish-dev-password', 'password' => 'a-new-password-1'])->assertForbidden();
-    requestLink($sam, 'acme', 'creator.cai@acme.test')->assertForbidden()->assertJsonPath('message', RefuseWhileImpersonating::MESSAGE);
+    $privateWindow->post(route('invitations.accept', $invitation))->assertForbidden();
+    $privateWindow->post(route('invitations.decline', $invitation))->assertForbidden();
+    $privateWindow->post('/profile', ['_method' => 'PATCH', 'name' => 'Changed', 'email_digest' => false])->assertForbidden();
+    $privateWindow->put('/profile/password', ['current_password' => 'briefish-dev-password', 'password' => 'a-new-password-1'])->assertForbidden();
+    requestLink($privateWindow, 'acme', 'creator.cai@acme.test')->assertForbidden()->assertJsonPath('message', RefuseWhileImpersonating::MESSAGE);
 
     expect(account('admin.ada@acme.test')->name)->toBe('Admin Ada')
         ->and(ImpersonationToken::query()->count())->toBe(1);
 });
 
 it('IM4: refuses opening a link while impersonating', function () {
-    $ada = loggedInBrowser('admin.ada@acme.test');
-    $url = linkFor($ada, 'acme', 'briefer.bo@acme.test');
+    $url = linkFor(loggedInBrowser('admin.ada@acme.test'), 'acme', 'briefer.bo@acme.test');
 
-    $sam = impersonating('super.sam@briefish.test', 'acme', 'creator.cai@acme.test');
+    $privateWindow = impersonating('super.sam@briefish.test', 'acme', 'creator.cai@acme.test');
 
-    $sam->get($url)->assertForbidden();
-    $sam->post($url)->assertForbidden();
+    $privateWindow->get($url)->assertForbidden();
+    $privateWindow->post($url)->assertForbidden();
 });
 
 it('IM4: re-checks the rules when the link is used', function () {
@@ -196,18 +197,33 @@ it('IM4: re-checks the rules when the link is used', function () {
     $url2 = linkFor($ada, 'acme', 'briefer.bo@acme.test');
     inTenant('acme', fn () => memberFor('briefer.bo@acme.test')->syncRoles('tenant_admin'));
 
-    $ada->post($url)->assertNotFound();
-    $ada->post($url2)->assertSessionHasErrors(['action' => ImpersonationRules::TENANT_ADMIN]);
+    $privateWindow = browser();
+    $privateWindow->post($url)->assertNotFound();
+    $privateWindow->post($url2)->assertSessionHasErrors(['action' => ImpersonationRules::TENANT_ADMIN]);
 
+    expectLoggedOut($privateWindow);
+});
+
+it('IM5: ends the impersonated session by its route, logging out only that window', function () {
+    $ada = loggedInBrowser('admin.ada@acme.test');
+    $privateWindow = browser();
+    $privateWindow->post(linkFor($ada, 'acme', 'creator.cai@acme.test'));
+
+    $privateWindow->post(route('impersonation.end'))->assertRedirect(route('login'));
+
+    expectLoggedOut($privateWindow);
     expect(currentUserId($ada, 'acme'))->toBe(account('admin.ada@acme.test')->id);
 });
 
-it('IM5: ends the impersonated session by its route, logging it out', function () {
-    $ada = impersonating('admin.ada@acme.test', 'acme', 'creator.cai@acme.test');
+it('limits how often links can be tried', function () {
+    $privateWindow = browser();
+    $guess = route('impersonation.show', ['token' => str_repeat('a', 64)]);
 
-    $ada->post(route('impersonation.end'))->assertRedirect(route('login'));
+    foreach (range(1, 20) as $attempt) {
+        $privateWindow->get($guess)->assertNotFound();
+    }
 
-    expectLoggedOut($ada);
+    $privateWindow->get($guess)->assertTooManyRequests();
 });
 
 it('IM5: has no end route for a session that isn\'t impersonating', function () {
@@ -216,34 +232,34 @@ it('IM5: has no end route for a session that isn\'t impersonating', function () 
 
 it('IM5: ends an impersonated session 2 hours after it started, in production', function () {
     $this->freezeTime();
-    $ada = impersonating('admin.ada@acme.test', 'acme', 'creator.cai@acme.test');
+    $privateWindow = impersonating('admin.ada@acme.test', 'acme', 'creator.cai@acme.test');
     app()->detectEnvironment(fn (): string => 'production');
 
-    $ada->get(tenantUrl('acme'))->assertInertia(fn (AssertableInertia $page) => $page
+    $privateWindow->get(tenantUrl('acme'))->assertInertia(fn (AssertableInertia $page) => $page
         ->where('impersonation.endsAt', now()->addMinutes(Impersonation::SESSION_MINUTES)->toIso8601String()));
 
     $this->travel(Impersonation::SESSION_MINUTES - 1)->minutes();
-    $ada->get(tenantUrl('acme'))->assertOk();
+    $privateWindow->get(tenantUrl('acme'))->assertOk();
 
     $this->travel(2)->minutes();
-    $ada->get(tenantUrl('acme'))->assertRedirect(route('login'));
-    expectLoggedOut($ada);
+    $privateWindow->get(tenantUrl('acme'))->assertRedirect(route('login'));
+    expectLoggedOut($privateWindow);
 });
 
 it('IM5: has no time limit outside production', function () {
-    $ada = impersonating('admin.ada@acme.test', 'acme', 'creator.cai@acme.test');
+    $privateWindow = impersonating('admin.ada@acme.test', 'acme', 'creator.cai@acme.test');
 
     $this->travel(5)->hours();
 
-    $ada->get(tenantUrl('acme'))->assertOk();
+    $privateWindow->get(tenantUrl('acme'))->assertOk();
 });
 
 it('ends the impersonated session once the real person\'s account is closed', function () {
-    $ada = impersonating('admin.ada@acme.test', 'acme', 'creator.cai@acme.test');
+    $privateWindow = impersonating('admin.ada@acme.test', 'acme', 'creator.cai@acme.test');
 
     app(CloseAccount::class)->handle(account('admin.ada@acme.test'));
 
-    $ada->get(tenantUrl('acme'))->assertRedirect(route('login'));
+    $privateWindow->get(tenantUrl('acme'))->assertRedirect(route('login'));
 });
 
 it('IM6: shares no impersonation prop in an ordinary session', function () {

@@ -32,6 +32,13 @@ Route::domain(config()->string('tenancy.apex_domain'))->group(function () {
     Route::post('password/forgot', [PasswordResetController::class, 'forgot'])->middleware('throttle:password-reset-send')->name('password.forgot');
     Route::post('password/reset', [PasswordResetController::class, 'reset'])->middleware('throttle:code-check')->name('password.reset');
 
+    // Opened in a logged-out (private) window, so these don't need a login. Refused inside
+    // an impersonated session: there is no nested impersonation.
+    Route::middleware(['not-impersonating', 'throttle:impersonation-link'])->group(function () {
+        Route::get('impersonate/{token}', [ImpersonationController::class, 'show'])->where('token', '[A-Za-z0-9]{64}')->name('impersonation.show');
+        Route::post('impersonate/{token}', [ImpersonationController::class, 'start'])->where('token', '[A-Za-z0-9]{64}')->name('impersonation.start');
+    });
+
     Route::middleware('auth')->group(function () {
         Route::post('logout', LogoutController::class)->name('logout');
         Route::get('tenants', [TenantPickerController::class, 'index'])->name('tenants.index');
@@ -43,8 +50,6 @@ Route::domain(config()->string('tenancy.apex_domain'))->group(function () {
             Route::patch('profile', [ProfileController::class, 'update'])->name('profile.update');
             Route::post('invitations/{membership}/accept', [InvitationController::class, 'accept'])->name('invitations.accept');
             Route::post('invitations/{membership}/decline', [InvitationController::class, 'decline'])->name('invitations.decline');
-            Route::get('impersonate/{token}', [ImpersonationController::class, 'show'])->where('token', '[A-Za-z0-9]{64}')->name('impersonation.show');
-            Route::post('impersonate/{token}', [ImpersonationController::class, 'start'])->where('token', '[A-Za-z0-9]{64}')->name('impersonation.start');
         });
     });
 });

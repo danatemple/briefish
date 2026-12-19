@@ -31,23 +31,28 @@ class ImpersonationController extends Controller
         ]);
     }
 
-    /** IM3: only shows what will happen, so a link preview or scanner uses nothing up. */
-    public function show(#[CurrentUser] User $actor, string $token, Impersonation $impersonation): Response
+    /**
+     * IM3: only shows what will happen, so a link preview or scanner uses nothing up.
+     * `replacesSession` lets the page warn someone who opened it in a logged-in window
+     * that going ahead ends that session, and suggest a private window instead.
+     */
+    public function show(Request $request, string $token, Impersonation $impersonation): Response
     {
-        $record = $impersonation->usable($token, $actor) ?? abort(404);
+        $record = $impersonation->usable($token) ?? abort(404);
 
         return Inertia::render('impersonation/confirm', [
             'token' => $token,
             'targetName' => $record->target->name,
             'tenantName' => $record->tenant->name,
             'expiresAt' => $record->expires_at->toIso8601String(),
+            'replacesSession' => $request->user() !== null,
         ]);
     }
 
-    public function start(Request $request, #[CurrentUser] User $actor, string $token, Impersonation $impersonation): HttpResponse
+    public function start(Request $request, string $token, Impersonation $impersonation): HttpResponse
     {
-        $record = $impersonation->usable($token, $actor) ?? abort(404);
-        $tenant = $impersonation->start($request, $record, $actor) ?? abort(404);
+        $record = $impersonation->usable($token) ?? abort(404);
+        $tenant = $impersonation->start($request, $record) ?? abort(404);
 
         return Inertia::location(TenantUrl::home($tenant));
     }

@@ -85,6 +85,7 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(5)->by('reset-code-hour:'.$email($request)),
         ]);
         RateLimiter::for('code-check', fn (Request $request): Limit => Limit::perMinute(10)->by('code-check:'.$request->ip()));
+        RateLimiter::for('impersonation-link', fn (Request $request): Limit => Limit::perMinute(20)->by('impersonation-link:'.$request->ip()));
         RateLimiter::for('login-password', fn (Request $request): Limit => Limit::perMinute(5)->by('login-password:'.$email($request).'|'.$request->ip()));
     }
 

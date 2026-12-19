@@ -57,24 +57,23 @@ final readonly class Impersonation
     }
 
     /**
-     * A live token issued by this person. The link only works in the session of whoever
-     * issued it, so a link that leaks is no use to anyone else.
+     * The link is meant to be opened in a separate, logged-out window (a private window),
+     * so the admin keeps their own session; the token alone identifies the impersonation.
      */
-    public function usable(string $token, User $actor): ?ImpersonationToken
+    public function usable(string $token): ?ImpersonationToken
     {
         return ImpersonationToken::query()
             ->where('token_hash', self::hash($token))
-            ->where('issued_by', $actor->id)
             ->whereNull('consumed_at')
             ->where('expires_at', '>', now())
             ->first();
     }
 
     /**
-     * Uses the token and turns this session into one as the target. Returns the tenant to
-     * go to, or null if another request used the token first.
+     * Uses the token and turns this browser's session, whatever it was, into a new one as
+     * the target. Returns the tenant to go to, or null if another request used the token first.
      */
-    public function start(Request $request, ImpersonationToken $token, User $actor): ?Tenant
+    public function start(Request $request, ImpersonationToken $token): ?Tenant
     {
         $consumed = DB::connection('landlord')->transaction(function () use ($token): bool {
             $locked = ImpersonationToken::query()->whereKey($token->id)->whereNull('consumed_at')->lockForUpdate()->first();
@@ -89,6 +88,7 @@ final readonly class Impersonation
 
         $tenant = Tenant::query()->findOrFail($token->tenant_id);
         $target = User::query()->findOrFail($token->target_user_id);
+        $actor = User::query()->findOrFail($token->issued_by);
         $refusal = $tenant->execute(fn (): ?string => $this->rules->refusal($actor, $target, $tenant));
 
         if ($refusal !== null) {
