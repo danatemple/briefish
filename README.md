@@ -55,3 +55,13 @@ docker compose -f docker/dev/compose.yaml exec db psql -U briefish -d briefish_l
 ```
 
 The app connects as `briefish`, a role with `CREATEDB` but not superuser rights, like the role Laravel Cloud gives the app. The `postgres` superuser (password `postgres`) is for admin work only.
+
+## Claude Code
+
+`CLAUDE.md`, `boost.json` and `.mcp.json` are committed. Laravel Boost generates its skills into `.claude/skills` (not committed) and refreshes the Laravel section of `CLAUDE.md`:
+
+```bash
+php artisan boost:update
+```
+
+Project-specific guidance lives in `.llm/skills`.
