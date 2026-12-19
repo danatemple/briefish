@@ -59,7 +59,9 @@ final class Browser
         app()->forgetInstance('session.store');
         app()->forgetInstance('redirect');
 
-        $response = $this->test->asBrowser($this->cookies, $headers)->{$method}($uri, $data);
+        // Relative paths are on the apex, wherever the previous request went.
+        $url = str_starts_with($uri, '/') ? rtrim(config()->string('app.url'), '/').$uri : $uri;
+        $response = $this->test->asBrowser($this->cookies, $headers)->{$method}($url, $data);
 
         foreach ($response->headers->getCookies() as $cookie) {
             if ($cookie->isCleared()) {

@@ -37,9 +37,9 @@ it('S4: resets a password by emailed code, ends every session and logs nobody in
         ->assertRedirect(route('login'))
         ->assertSessionHas('status', PasswordResetController::RESET);
 
-    $browser->get('/tenants')->assertRedirect(route('login'));
-    $elsewhere->get('/tenants')->assertRedirect(route('login'));
-    loggedInBrowser('admin.ada@acme.test', 'a-brand-new-password')->get('/tenants')->assertOk();
+    expectLoggedOut($browser);
+    expectLoggedOut($elsewhere);
+    expectLoggedIn(loggedInBrowser('admin.ada@acme.test', 'a-brand-new-password'));
 });
 
 it('S4: sends a reset code only to an address with access, answering the same for any address', function () {
@@ -91,7 +91,7 @@ it('S5: lets an account with no password set one within 15 minutes of a code log
     $this->travel(14)->minutes();
     $browser->put('/profile/password', ['password' => 'ivys-first-password'])->assertSessionHasNoErrors();
 
-    loggedInBrowser('invited.ivy@acme.test', 'ivys-first-password')->get('/tenants')->assertOk();
+    expectLoggedIn(loggedInBrowser('invited.ivy@acme.test', 'ivys-first-password'));
 });
 
 it('S5: refuses a first password more than 15 minutes after the code login', function () {
@@ -111,7 +111,7 @@ it('S6: changing the password ends the user\'s other sessions, not this one', fu
     $here->put('/profile/password', ['current_password' => 'briefish-dev-password', 'password' => 'a-brand-new-password'])
         ->assertSessionHasNoErrors();
 
-    $here->get('/tenants')->assertOk();
-    $elsewhere->get('/tenants')->assertRedirect(route('login'));
-    $someoneElse->get('/tenants')->assertOk();
+    expectLoggedIn($here);
+    expectLoggedOut($elsewhere);
+    expectLoggedIn($someoneElse);
 });

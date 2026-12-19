@@ -18,7 +18,7 @@ it('S1: ends a session after 48 hours without a request', function () {
 
     $this->travel(48 * 60 + 1)->minutes();
 
-    $browser->get('/tenants')->assertRedirect(route('login'));
+    expectLoggedOut($browser);
 });
 
 it('S1: keeps a session alive while it is used', function () {
@@ -26,7 +26,7 @@ it('S1: keeps a session alive while it is used', function () {
 
     foreach (range(1, 3) as $day) {
         $this->travel(47)->hours();
-        $browser->get('/tenants')->assertOk();
+        expectLoggedIn($browser);
     }
 });
 

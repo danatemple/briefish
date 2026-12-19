@@ -35,3 +35,10 @@ A decision made during the build goes into the design or the port plan, not only
 - **User** (`users` table, landlord database) is the account: email, password, Superuser flag, SSO identities. It's what `auth()->user()` returns.
 - **Member** (`members` table, tenant database) is a person within one tenant: role, freelancer flag, capacity, start day, brand access. Its id is the user's uuid.
 - Tenant code works with `Member`. Tenant models never relate to `User`, because it lives in another database.
+
+## Tenant context
+
+- Tenant routes go in the `Route::domain('{tenant}.<apex>')` group in `routes/web.php`, behind `auth` and `EnterTenant`. The middleware takes the tenant from the host only, refuses with the same 404 for every reason, and forgets the tenant after the response.
+- Use tenant models only while their tenant is current, including reading their date attributes: Laravel asks the model's connection for its date format, and the tenant connection throws with no tenant current. In tests, read what you need inside `inTenant()`.
+- Inertia shared props that depend on the tenant must be closures, because `HandleInertiaRequests` runs before `EnterTenant`.
+- In tests, `browser()` is one browser with its own cookies and session (`tests/Support/Browser.php`); `tenantUrl('acme', '/path')` builds a tenant URL; `registerTenantTestRoutes()` adds `/_test/current` and `/_test/widgets` to the tenant domains.

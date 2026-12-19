@@ -17,6 +17,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
 
 class CodeLoginController extends Controller
 {
@@ -38,7 +39,7 @@ class CodeLoginController extends Controller
         return redirect()->route('login')->with('status', self::SENT);
     }
 
-    public function store(Request $request, LoginCodes $codes, CompleteLogin $completeLogin, LoginDestination $destination): RedirectResponse
+    public function store(Request $request, LoginCodes $codes, CompleteLogin $completeLogin, LoginDestination $destination): Response
     {
         $email = LoginController::validatedEmail($request);
         $request->validate(['code' => ['required', 'string']]);

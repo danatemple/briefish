@@ -10,13 +10,14 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
-use Inertia\Response;
+use Inertia\Response as InertiaResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class LoginController extends Controller
 {
     public const string EMAIL_KEY = 'login.email';
 
-    public function show(Request $request, LoginDestination $destination): Response|RedirectResponse
+    public function show(Request $request, LoginDestination $destination): InertiaResponse|Response
     {
         if ($request->user() !== null) {
             return $destination->redirect($request);

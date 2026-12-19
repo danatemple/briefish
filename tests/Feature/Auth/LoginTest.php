@@ -91,7 +91,7 @@ it('L3, L4: logs in with the emailed code', function () {
     $browser->post('/login/code', ['email' => 'admin.ada@acme.test', 'code' => sentCode('admin.ada@acme.test')])
         ->assertRedirect(route('tenants.index'));
 
-    $browser->get('/tenants')->assertOk();
+    expectLoggedIn($browser);
 });
 
 it('L3, L4: refuses a wrong, expired, used or replaced code with the same error', function (Closure $spoil) {
@@ -104,7 +104,7 @@ it('L3, L4: refuses a wrong, expired, used or replaced code with the same error'
 
     $browser->post('/login/code', ['email' => 'creator.cai@acme.test', 'code' => $code])
         ->assertSessionHasErrors(['code' => CodeLoginController::WRONG_CODE]);
-    $browser->get('/tenants')->assertRedirect(route('login'));
+    expectLoggedOut($browser);
 })->with([
     'wrong' => [fn (Browser $b, string $code): string => $code === '000000' ? '111111' : '000000'],
     'expired' => [function (Browser $b, string $code): string {
@@ -198,6 +198,8 @@ it('L8: returns only to our own hosts, and otherwise to the default', function (
     'apex path' => ['/tenants?x=1', true],
     'apex URL' => ['http://briefish.localhost:8300/profile', true],
     'tenant URL' => ['http://acme.briefish.localhost:8300/briefs/1', true],
+    'tenant she can\'t enter' => ['http://zenith.briefish.localhost:8300/', false],
+    'unknown tenant' => ['http://nope.briefish.localhost:8300/', false],
     'other site' => ['https://evil.test/', false],
     'protocol-relative' => ['//evil.test/x', false],
     'backslash' => ['/\\evil.test', false],
@@ -218,8 +220,8 @@ it('L10: logging out ends that session only', function () {
 
     $first->post('/logout')->assertRedirect(route('login'));
 
-    $first->get('/tenants')->assertRedirect(route('login'));
-    $second->get('/tenants')->assertOk();
+    expectLoggedOut($first);
+    expectLoggedIn($second);
 });
 
 it('X2: a closed account can\'t log in by code or password, and its open session ends', function () {
@@ -232,7 +234,7 @@ it('X2: a closed account can\'t log in by code or password, and its open session
 
     app(CloseAccount::class)->handle($cai);
 
-    $open->get('/tenants')->assertRedirect(route('login'));
+    expectLoggedOut($open);
     $codeBrowser->post('/login/code', ['email' => 'creator.cai@acme.test', 'code' => $code])->assertSessionHasErrors('code');
     browser()->post('/login/password', ['email' => 'creator.cai@acme.test', 'password' => 'briefish-dev-password'])->assertSessionHasErrors('email');
 });

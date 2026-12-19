@@ -23,6 +23,7 @@ use Spatie\Multitenancy\Models\Concerns\UsesLandlordConnection;
  * @property CarbonImmutable|null $last_entered_at
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at
+ * @property-read Tenant $tenant
  */
 class Membership extends Model
 {

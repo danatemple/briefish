@@ -8,7 +8,9 @@ use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Auth\PasswordLoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Profile\PasswordController;
+use App\Http\Controllers\TenantHomeController;
 use App\Http\Controllers\TenantPickerController;
+use App\Http\Middleware\EnterTenant;
 use Illuminate\Support\Facades\Route;
 
 Route::domain(config()->string('tenancy.apex_domain'))->group(function () {
@@ -29,3 +31,10 @@ Route::domain(config()->string('tenancy.apex_domain'))->group(function () {
         Route::put('profile/password', [PasswordController::class, 'update'])->middleware('throttle:6,1')->name('profile.password.update');
     });
 });
+
+Route::domain('{tenant}.'.config()->string('tenancy.apex_domain'))
+    ->where(['tenant' => '[a-z0-9-]+'])
+    ->middleware(['auth', EnterTenant::class])
+    ->group(function () {
+        Route::get('/', TenantHomeController::class)->name('tenant.home');
+    });

@@ -9,16 +9,16 @@ use App\Auth\LoginDestination;
 use App\Enums\LoginMethod;
 use App\Http\Controllers\Controller;
 use App\Models\User;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
 
 class PasswordLoginController extends Controller
 {
     public const string FAILED = 'Wrong email or password.';
 
-    public function store(Request $request, CompleteLogin $completeLogin, LoginDestination $destination): RedirectResponse
+    public function store(Request $request, CompleteLogin $completeLogin, LoginDestination $destination): Response
     {
         $email = LoginController::validatedEmail($request);
         $request->validate(['password' => ['required', 'string']]);

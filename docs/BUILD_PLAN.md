@@ -178,13 +178,18 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
   - **Decided:** password reset and password change take the new password once, with no confirmation field. A typo is fixed by resetting again.
   - **Decided:** password login doesn't check "has access" (the spec only asks that of codes). Someone with a password but no enterable tenant logs in to an empty picker.
   - **Decided:** tests use the database session driver, so ending sessions, idle expiry and logout are tested as they run in production. `Tests\Support\Browser` acts as one browser: it keeps its cookies and starts each request with nothing in memory.
-  - left for later: L8's "a tenant they may enter" check on the return URL is structural for now (our hosts only); 1.8 adds the membership check. Sign-up codes (SU2) and the Mailpit test come with 1.11. The profile page itself (X4) comes with 1.11.
-- [ ] **1.8 Entering a tenant.**
+  - left for later: sign-up codes (SU2) and the Mailpit test come with 1.11. The profile page itself (X4) comes with 1.11.
+- [x] **1.8 Entering a tenant.**
   - the tenant finder reads the subdomain and checks membership on every request
   - refused: non-members, and tenants that are provisioning, failed, deactivated or deleted. The template tenant is refused to everyone except Superusers.
   - the tenant picker on the apex domain, with the last-used tenant preselected; the user must choose at every login
   - a Superuser enters any tenant, and each entry is audited
   - tests: changing the URL never reaches a tenant you don't belong to, and two tenants open in two tabs with one session each act on their own tenant
+  - done as: our own `EnterTenant` middleware on a `{tenant}.<apex>` route group (Spatie's tenant finder isn't used, because it makes the tenant current before the user is checked). `TenantAccess` holds the rules; `RecordTenantEntry` does the once-per-session bookkeeping and the Superuser's hidden member row (Q1). The tenant home is `GET /` on the tenant domain, page `tenant/home`.
+  - `EnterTenant` runs after `auth` and before route-model binding, so bound tenant models load from the right database.
+  - after login, a return URL on a tenant domain is kept only if the user may enter that tenant (completes L8). Redirects to a tenant domain use `Inertia::location()`, which works for Inertia and normal requests.
+  - picker props are `TenantChoiceData` and `PendingInvitationData`, typed for the frontend through the TypeScript transformer.
+  - the Superuser's `tenant.entered` audit entry (E7) comes with the audit log in 1.13.
 - [ ] **1.9 Roles and permissions.**
   - `spatie/laravel-permission` in the tenant database
   - permissions named from the capability table in the design, kept in a PHP enum
@@ -290,7 +295,7 @@ This order will be reviewed at the end of Stage 2.
 | Stage | State |
 |---|---|
 | 0 Skeleton | Done |
-| 1 Backend core | 1.1–1.7 done; 1.8 next |
+| 1 Backend core | 1.1–1.8 done; 1.9 next |
 | 2 Shell and e2e harness | Outline |
 | 3 First Cloud deployment | Outline |
 | 4+ Domains | Outline |

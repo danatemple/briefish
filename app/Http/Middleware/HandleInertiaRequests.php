@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Models\Tenant;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -47,6 +48,11 @@ class HandleInertiaRequests extends Middleware
                     'email' => $request->user()->email,
                     'isSuperuser' => $request->user()->is_superuser,
                 ],
+            ],
+            // A closure, because this middleware runs before the tenant is made current.
+            'tenant' => fn (): ?array => Tenant::current() === null ? null : [
+                'name' => Tenant::current()->name,
+                'subdomain' => Tenant::current()->subdomain,
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
