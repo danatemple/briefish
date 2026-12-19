@@ -318,7 +318,7 @@ One user can belong to several tenants. For example, a freelancer might work for
 
 Onboarding can happen in two ways:
 
-* **Self-signup**, if an email domain has been configured. A verification code is sent by email, and entering it lets the person join the tenant as a **Briefer**. (The same domain can't belong to more than one tenant.) **(proposed, P-11)**
+* **Self-signup**, if an email domain has been configured. A verification code is sent by email, and entering it lets the person join the tenant as a **Briefer**. (The same domain can't belong to more than one tenant.)
 * **An admin clicks Add User** (see [User Management](#user-management)).
 
 If an existing account is invited to another tenant, the person accepts or declines the invitation from their user menu.
@@ -383,7 +383,7 @@ Everything here is Superuser-only and lives in [System Settings](#system-setting
 
 ## Audit log
 
-The audit log records security-relevant actions. **(proposed, P-58)**
+The audit log records security-relevant actions.
 
 * **Entry.** Who did it (and, while impersonating, the real person behind it), what, in which tenant, on which record, when, from which IP address, and whether it succeeded. Refused attempts are logged too.
 * **What is logged:**
@@ -739,10 +739,8 @@ These still need deciding. Each one has a proposed default in the [decision regi
 
 * **P-04** Internal and external audiences.
 * **P-05** User tags replacing Teams.
-* **P-11** Self-signup joins as an active Briefer.
 * **P-28** Which AI helpers stay on the Brief.
 * **P-51** GhostwrAIter's scope and languages.
-* **P-58** The audit log.
 
 To be designed:
 

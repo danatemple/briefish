@@ -1,0 +1,271 @@
+# Build plan
+
+*Drafted 2026-12-19. Follows on from [LARAVEL_PORT_PLAN.md](LARAVEL_PORT_PLAN.md), whose Phase 0 (reference environment) and Phase 1 (feature inventory) are done, and whose Phase 2 decisions are all taken.*
+
+The port plan says **what** is built and **why**. This plan says **in what order**, **how far each stage goes**, and **how we know a stage is finished**. It is the working document during the build: slices are ticked off here as they land.
+
+Stages are numbered separately from the port plan's phases, so "Stage 1" never gets confused with "Phase 1", or with a task's revision phases.
+
+## How we work
+
+- **Stages and slices.** A stage has a goal, a scope, a list of slices and exit criteria. A slice is a piece of work that fits in one commit or a small series of commits, and leaves everything green.
+- **Spec before code.** Each stage from Stage 1 onwards starts with a short behaviour spec in `docs/specs/`: rules, permissions, edge cases and the list of tests that prove them. It is built from the design, the inventory rows and the old app, as in the port plan's Phase 3. The product owner reviews it before the slices start. Questions found while writing it are answered then, not halfway through a slice.
+- **Plan mode per slice, this doc for the whole.** Claude Code's plan mode suits planning one slice just before it is built: it reads the code as it stands, proposes the steps, and waits for approval. Its plans are not kept in the repo. The stages, slices and their status live here.
+- **Green means all of it.** `composer check` runs Pint, Larastan, Pest and the TypeScript checks. Once Playwright exists, the relevant lanes run too. No slice is finished while any of these fail.
+- **Security rules come with tests.** A rule in the design that protects data (tenant isolation, brand isolation, role guards, enumeration-safe responses) gets a test in the same slice that implements it. The isolation suite only grows.
+- **Decisions go back to the source.** A decision made during the build is written into BRIEFISH_DESIGN.md or LARAVEL_PORT_PLAN.md, not only here or in a commit message.
+- **Review at the end of each stage.** The product owner checks the exit criteria before the next stage starts.
+
+## Prerequisites
+
+### On this machine
+
+Checked on 2026-12-19.
+
+| Need | State | Action |
+|---|---|---|
+| PHP 8.4 | 8.4.24 installed (from the ondrej PPA) | None |
+| PHP `pdo_pgsql`, `pgsql` | **Missing** | Install `php8.4-pgsql`. See below. |
+| PHP `intl` | **Missing** | Install `php8.4-intl`. Laravel's `Number` helpers and some packages need it. |
+| Composer | 2.10.2 | None |
+| Node, npm | Node 24, npm 12 | None. The starter kit uses npm. |
+| Docker, Compose | 24.0, 2.18 | None |
+| Postgres server | **None**, apart from the old app's Supabase container on 54322 | Run it in Docker from the repo (see [Why Postgres in Docker](#why-postgres-in-docker)). Nothing to install. |
+| `psql` client | Missing | Optional. `docker compose exec db psql` works. Install `postgresql-client` only if you want it on the host. |
+| Mail catcher | Mailpit image already pulled | Runs in the same compose file. E2E tests read login codes from it. |
+| Laravel installer | Missing | Optional: `composer global require laravel/installer`. `composer create-project` does the same job. |
+
+The ondrej PPA was disabled when the machine was upgraded to noble (`/etc/apt/sources.list.d/ondrej-ubuntu-php-jammy.sources` has `Enabled: no`). The installed PHP is still the jammy build. Re-enable the PPA for noble, then install the two extensions:
+
+```bash
+sudo add-apt-repository ppa:ondrej/php
+sudo apt update
+sudo apt install php8.4-pgsql php8.4-intl
+php -m | grep -E 'pdo_pgsql|intl'
+```
+
+apt will probably upgrade the other `php8.4-*` packages to the noble build at the same time, since extension versions must match. That's the same PHP version, so other projects on 8.4 (agent, beercalc) shouldn't notice. Check that the old jammy `.sources` file doesn't end up enabled twice.
+
+### Why Postgres in Docker
+
+- **Version match.** The image is pinned to the major version of the Laravel Cloud cluster (assumed 17; confirm when the cluster is created).
+- **Many databases on one server.** Tenancy needs a landlord database plus several tenant databases, and test runs and e2e lanes each need their own set. One container holds hundreds of databases cheaply, and a lane or test run can drop and recreate its own set.
+- **Disposable.** `docker compose down -v` gives a clean start. No system service is added, and the old app's Supabase container is unaffected.
+- **Same pattern as beercalc** (`docker/e2e-db`).
+
+A native server would also work. The only thing it would add is speed of a few milliseconds per connection, which doesn't matter at this scale.
+
+### Accounts and services, needed later
+
+| Need | Needed by |
+|---|---|
+| Laravel Cloud organisation, with this GitHub repo connected | Stage 3: Dev environment, the tenant-database checks, wildcard domains, preview environments |
+| A Laravel Cloud API token with `database.create` | Only if the checks choose the Cloud API driver |
+| Gemini API key and billing account for development only, separate from production | The AI stage. The design requires separate provider accounts so cost reconciliation stays correct. |
+| S3 bucket for development (or MinIO in Docker) | The proofing and files stage. Earlier stages use the local disk with tenant prefixes. |
+| Email provider for production | Stage 3, when a Cloud environment sends real email |
+
+### Decisions taken before the build
+
+Taken on 2026-12-19:
+
+- **The code lives in this repo**, with the Laravel app at the root and `docs/` alongside it.
+- **P-58 (audit log) and P-11 (self-signup as Briefer) are confirmed.** Both are built in Stage 1.
+- **The Stage 1 technical choices** in [Decided for Stage 1](#decided-for-stage-1).
+
+P-04, P-05, P-28 and P-51 aren't needed until later stages.
+
+## Stage 0: Skeleton and dev environment
+
+**Goal:** an empty app that installs, runs and checks itself, with the development conventions in place.
+
+- [ ] **0.1 Install.** Laravel 13 with the official React starter kit (Inertia 3, React, TypeScript, shadcn, Wayfinder, Pest), at the root of this repo.
+- [ ] **0.2 Local services.** `docker/dev/compose.yaml` with Postgres and Mailpit on ports that don't clash with the old app's Supabase (5433 for Postgres is proposed). An env file `env_briefish` with `.env` as a symlink to it, as in the other repos.
+- [ ] **0.3 Quality tools.**
+  - Larastan at level 9 from the first commit; level 10 later if it isn't too noisy
+  - Pint
+  - TypeScript `strict`, plus the kit's ESLint and Prettier
+  - `spatie/laravel-data` and `typescript-transformer` installed and generating to `resources/js/types/generated`
+  - one `composer check` script that runs all of it
+- [ ] **0.4 Local domains spike.** Confirm that tenant subdomains work in local dev before Stage 1 depends on them:
+  - Proposed: the apex domain is `briefish.localhost` and tenants are `<tenant>.briefish.localhost`, with the session cookie on `.briefish.localhost`. A cookie on bare `localhost` is unreliable in browsers.
+  - On this machine `*.localhost` resolves to `::1` only, and `php artisan serve` listens on `127.0.0.1` by default. Find a setup that serves both.
+  - Check in Chromium and Firefox that one login is shared across two tenant subdomains, and that Playwright's browsers behave the same.
+  - Write the result into the port plan's Tenant identification decision.
+- [ ] **0.5 Project skills.** Update `.llm/skills/project/SKILL.md` with how to run the app, the services and the checks. Add `.llm/skills/linting/SKILL.md`. Optionally install Laravel Boost for its documentation search and Tinker tools, and keep its generated guidelines consistent with `.llm/skills`.
+- [ ] **0.6 README.** Setup steps for a fresh clone.
+
+**Exit criteria:** a fresh clone, following the README, ends with `composer check` passing and the welcome page served on a tenant-style subdomain.
+
+## Stage 1: Backend multi-tenant core
+
+**Goal:** a backend-only multi-tenant app. Tenants can be provisioned. People can log in, enter a tenant, be given roles and be managed, and both isolation boundaries (tenant and brand) are enforced. A Pest suite proves the security rules and every function at this level.
+
+"Backend only" means routes, middleware, controllers, actions, policies, jobs, commands and emails. Controllers return Inertia responses, and tests assert their props and component names without React pages existing; page-existence checks are turned off in tests. There is no UI work. The starter kit's auth pages are removed, not adapted.
+
+### Decided for Stage 1
+
+Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating tenant databases](LARAVEL_PORT_PLAN.md#creating-tenant-databases).
+
+| Question | Decision | Why |
+|---|---|---|
+| How much of Fortify to keep | Our own small actions for email-first login, code login, password login and code-based reset. Fortify stays only if something useful is left after that, such as password confirmation. | Fortify's password reset is link-based, and its login isn't email-first. The design rules out both. |
+| Impersonation package | Our own small service, not `lab404/laravel-impersonate` | The flow is specific to Briefish: a one-time link for a private window, the Tenant Admin limits, audit entries, and a session shared across subdomains. The package would cover only the session-swap part. |
+| Audit log storage | Our own two tables (landlord and tenant), made append-only by a Postgres trigger that refuses `UPDATE` and `DELETE` | `spatie/laravel-activitylog` records model changes and its rows can be edited. P-58 asks for security events that can't be edited. |
+| Tenant database names | `tenant_<subdomain>`, e.g. `tenant_acme`. Subdomains are at most 33 characters of `[a-z0-9-]`. A rename is a manual procedure that also renames the database. | Easy to see which database is which. Renames will be very rare. The Cloud API limits names to 40 characters. |
+| Test database strategy | Decided in slice 1.2, after measuring both options | See slice 1.2 |
+
+### Slices
+
+- [ ] **1.1 Behaviour spec.** Write `docs/specs/01-tenancy-auth-people.md`, covering the inventory rows in `01-auth-tenancy-shell.md` and the people, roles and brand-access parts of `02-people-roles-brands.md` that fall in this stage. It lists every rule with its test. Reviewed before 1.2 starts.
+- [ ] **1.2 Connections and test harness.**
+  - landlord and tenant connections, and `spatie/laravel-multitenancy` 4.x in multi-database mode
+  - a Pest architecture test that every model uses `UsesLandlordConnection` or `UsesTenantConnection`
+  - test databases: one landlord and two fixed tenant databases, migrated once per run, with names that carry the process token so `--parallel` works
+  - a configurable prefix on every database name (landlord and `tenant_<subdomain>`), so dev, each test process and later each e2e lane get their own set on the one Postgres server, e.g. `test3_tenant_acme`
+  - **spike:** how each test is reset. Option A: wrap each test in transactions on every connection it touches. This needs a database switch that keeps one connection per tenant, because Spatie's switch task purges the tenant connection and would throw the open transaction away. Option B: `DatabaseTruncation` across connections. Pick on speed and simplicity, and record the choice.
+  - tests that create real databases (provisioning) run in their own group and drop what they create
+  - helpers such as `inTenant($tenant, fn () => ...)` and `actingAsMember(...)`
+- [ ] **1.3 Base seed (personas).** One seeder that builds the standard world. Pest uses it from this stage, and it becomes the base seed for the Playwright lanes in Stage 2, so the people in unit tests and acceptance tests are the same. Proposed contents:
+  - the template tenant
+  - two customer tenants, `acme` and `zenith`
+  - in `acme`: a Tenant Admin, a Planner, a Creator, a freelancer Creator, a Briefer, an invited person who hasn't signed up, two brands (the Planner and Creator are granted only one) and one archived brand
+  - in `zenith`: a Tenant Admin and a Planner
+  - one person in both tenants with a different role in each
+  - a Superuser, and a closed account
+- [ ] **1.4 Landlord identity.** Users (uuid, lower-cased unique email, name, nullable password, Superuser flag, closed state), `user_identities` (empty until SSO, matched on provider + `tid` + `oid`), and memberships (which tenants a user may enter, pending or active, last entered). An artisan command creates a Superuser. A platform-level guard keeps at least one Superuser.
+- [ ] **1.5 Tenants and provisioning.**
+  - the tenant model with status (provisioning, active, failed, deactivated, deleted), template and demo flags, subdomain and database name
+  - subdomain validation: length, characters, and reserved names such as `www`, `app`, `api`, `admin` and `mail`
+  - the `TenantDatabaseCreator` interface with the SQL driver. The Cloud API driver waits for the Stage 3 checks.
+  - the `ProvisionTenant` job: create the database, migrate, seed system rows from enums, copy defaults from the template tenant. Safe to re-run after a failure at any step.
+  - the template copy mechanism, keeping uuids. In this stage it copies only the tables that exist so far, and each later stage adds its own tables to the copy.
+  - commands to migrate tenants one at a time and to report each tenant's migration status
+  - deactivate, delete (soft), restore and purge as services with artisan commands. The System Settings UI comes in Stage 2.
+  - purge drops the database, removes the tenant's files and cache entries, removes its landlord rows, and closes accounts left with no tenant
+- [ ] **1.6 Tenant context.**
+  - switch tasks for the database, cache prefix, filesystem prefix, the `spatie/laravel-permission` cache and rate-limiter keys, plus a helper that builds broadcast channel names (Reverb comes later)
+  - queues tenant-aware by default. Landlord jobs are marked explicitly, and a job with no tenant fails rather than running in no tenant or the wrong one.
+  - tests: a worker resets the tenant between jobs, a scheduled loop over tenants leaves no tenant current afterwards, and the cache and storage prefixes change with the tenant
+- [ ] **1.7 Auth on the apex domain.**
+  - email first, then an emailed 6-digit code or a password
+  - the same response whether or not the address has access
+  - password reset by emailed code, then a normal login with the new password
+  - minimum password length 10
+  - rate limits on every auth route
+  - 48-hour idle timeout
+  - return to the page originally asked for
+  - logout
+  - the session cookie on the parent domain
+  - tests for enumeration-safe responses, code expiry and single use, the rate limits, and that closed accounts can't log in
+- [ ] **1.8 Entering a tenant.**
+  - the tenant finder reads the subdomain and checks membership on every request
+  - refused: non-members, and tenants that are provisioning, failed, deactivated or deleted. The template tenant is refused to everyone except Superusers.
+  - the tenant picker on the apex domain, with the last-used tenant preselected; the user must choose at every login
+  - a Superuser enters any tenant, and each entry is audited
+  - tests: changing the URL never reaches a tenant you don't belong to, and two tenants open in two tabs with one session each act on their own tenant
+- [ ] **1.9 Roles and permissions.**
+  - `spatie/laravel-permission` in the tenant database
+  - permissions named from the capability table in the design, kept in a PHP enum
+  - the role → permission mapping seeded from code
+  - a Superuser `Gate::before` that applies only while a tenant is current
+  - a permission-parity snapshot test
+  - the permission list for the current member is shared as an Inertia prop, for the future `useCan()`
+  - guards: nobody changes their own role, a tenant always keeps one active Tenant Admin, and a role change is one transaction
+- [ ] **1.10 Brands and brand access.**
+  - brands (create, rename, archive; never deleted) and per-member brand grants
+  - a reusable brand-scoping concern for brand-owned models, plus Policy helpers. Tenant Admins and Superusers see every brand, and everyone else needs a grant.
+  - a brand someone can't see never reveals its name, including in "access denied" responses
+  - a throwaway brand-owned test model proves the concern until Projects exist
+  - brand configuration (tone of voice and so on) comes in a later stage
+- [ ] **1.11 People management.**
+  - invite a new account (shown as "Invited" until they sign up) and invite an existing account to another tenant (accept or decline)
+  - admin-created users with role, brand access, capacity and start day, saved as one transaction
+  - edit; remove a member (ends the membership, keeps their name on history, closes the account if no tenant is left)
+  - domain self-signup, verified by code, joining as Briefer (P-11)
+  - copying profile changes to every tenant the person belongs to
+  - the invitation and code emails as Mailables, tested with `Mail::fake` and once against Mailpit
+- [ ] **1.12 Impersonation.**
+  - a one-time link (single use, short-lived, audited when issued)
+  - the server-side session swap, a banner flag in the shared props, and ending it (audited when started and ended)
+  - Tenant Admins can impersonate only non-admins in their own tenant; Superusers can impersonate anyone
+  - no nested impersonation
+- [ ] **1.13 Audit log.** The landlord and tenant tables, the writer service, append-only enforcement in the database, and entries for everything in this stage that P-58 lists. Refused attempts are logged too. A test proves that an `UPDATE` or `DELETE` on an audit row fails.
+- [ ] **1.14 Security review.** Run the `security-review` and `code-review` skills over the whole stage and go through the port plan's Security table for the items that apply now (M1, M3, M4, M10, H3c). Fix what they find, then complete the isolation suite below.
+
+### Exit criteria
+
+The isolation and security suite passes and covers at least:
+
+- [ ] every model declares its connection, and no tenant table has a `tenant_id` column
+- [ ] a tenant model fails when no tenant is current
+- [ ] a member of `acme` can't reach `zenith` by changing the subdomain, by any route
+- [ ] the template tenant and tenants that are deactivated, deleted or still provisioning can't be entered
+- [ ] a job runs in the tenant that dispatched it, and a worker resets the tenant between jobs
+- [ ] cache, storage, permission-cache and rate-limiter keys differ per tenant
+- [ ] brand isolation holds for the test model: lists, direct links and error messages
+- [ ] role guards (own role, last Tenant Admin, last Superuser) and their all-or-nothing behaviour
+- [ ] the permission-parity snapshot
+- [ ] login answers the same for unknown, closed and valid addresses, and the auth rate limits work
+- [ ] the impersonation rules, and the audit entries for every audited action
+- [ ] provisioning succeeds from a clean state and after a failure at each step
+
+Also:
+
+- [ ] `composer check` is green, and Larastan has no baseline
+- [ ] provisioning, migration status, deactivate, delete, restore and purge all work from the command line against the local Postgres
+- [ ] the spec in `docs/specs/` matches what was built
+
+## Stage 2: App shell and the e2e harness
+
+**Goal:** the first real UI on top of Stage 1, and the Playwright harness that every later stage extends. Outlined here; detailed when Stage 1 ends.
+
+- the app shell: navbar, user menu with the tenant switcher and pending invitations, impersonation banner, Refresh button, and the spinner-and-dimmer component the design requires everywhere
+- the login pages, the tenant picker, Profile with Preferences, Tenant Settings → People and Brands, and System Settings → Tenants and Accounts
+- the Playwright harness, following `.llm/skills/e2e-testing`:
+  - lanes named by area
+  - the Stage 1 personas as the base seed, with extra seeders that a lane can turn on
+  - a helper library
+  - seeding through a test-only artisan command or endpoint that refuses to run in production (with a test that proves it)
+  - login codes read from Mailpit
+- first lanes: `auth`, `tenancy`, `people`, `impersonation`
+- **To ask the product owner when we get here** (as the e2e skill asks): how parallel lanes get their own backend and database on one machine. One possible approach to discuss: each lane runs its own `artisan serve` port and its own set of databases with a lane prefix, all on the one Postgres container.
+
+## Stage 3: First Cloud deployment
+
+Outlined here; detailed when Stage 2 ends. It can run alongside Stage 4.
+
+- a Laravel Cloud Dev environment with a wildcard domain
+- run the port plan's three checks on creating tenant databases and choose the production driver (SQL or Cloud API). Build the Cloud API driver if it is needed.
+- confirm the session cookie, subdomains and queue workers behave as they do locally
+- try preview environments as a place to run e2e lanes later
+
+## Stage 4 onwards: domains
+
+Each domain follows the port plan's Phase 3 steps: spec, schema and models, backend, pages, Pest and Playwright tests, then a check against the reference app. The order follows what depends on what:
+
+1. **Tenant configuration and reference data**: system values (enums with `system_key` rows), the template-tenant defaults, the working day, date format, languages, work types, task statuses, project types, sizes, regions, logo
+2. **People, continued**: skills library, user tags (P-05), capacity and start day in use
+3. **Field Library** and the brief template
+4. **Projects, Milestones and Tasks**, with archiving, the Task List and the Task Card designer
+5. **Scheduling**: porting the schedule engine and its unit tests, bookings, the Calendar, the Gantt, the alert icon
+6. **Time registration**, the prompt (first use of Reverb) and its emails
+7. **Briefs** and their lifecycle
+8. **Messaging and notifications**: threads, direct messages, the bell, digest emails
+9. **Files and proofing**: S3, signed URLs, versions, annotations, sequences, external links
+10. **AI platform**: the gateway, the model catalogue and prices, credits and ledger, rate limits, recorded fixtures, cost reconciliation and platform alerts
+11. **AI modules**: De-Briefer, Maistro, GhostwrAIter, the Brand knowledge builder
+12. **Reports**
+13. **Demo data**: seed and reset for demo tenants
+
+This order will be reviewed at the end of Stage 2.
+
+## Status
+
+| Stage | State |
+|---|---|
+| 0 Skeleton | Not started: waiting on the prerequisites |
+| 1 Backend core | Not started |
+| 2 Shell and e2e harness | Outline |
+| 3 First Cloud deployment | Outline |
+| 4+ Domains | Outline |

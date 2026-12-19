@@ -28,10 +28,11 @@ Rebuild the app as a new Laravel + React codebase and move away from the browser
 | Scheduler | Laravel scheduler | Replaces the 3 `pg_cron` jobs and the `pg_net` calls. Tenant work loops over tenants, making each current in turn. |
 | File storage | S3 via `Storage` | Replaces the 4 buckets: `dam-assets`, `avatars`, `tenant-logos`, `brand-knowledge`. Tenant files go under a per-tenant prefix. |
 | Realtime | Reverb on Laravel Cloud | Bell, Communication panel and the time-registration prompt. Channel names include the tenant. |
-| Auth | Fortify/Sanctum session auth from the starter kit | Covers password login, OTP/magic link, invitations, admin-created users |
+| Auth | Session auth, with the login flows written in the app | Decided 2026-12-19. Email first, then an emailed 6-digit code or a password; password reset by emailed code; invitations; admin-created users. No login or reset links, because email scanners use them up. Fortify's login isn't email-first and its reset is link-based, so only the parts of the starter kit's Fortify wiring that still fit are kept. |
 | SSO | Socialite with `socialiteproviders/microsoft` (OIDC) | Decided 2026-12-18. Entra ID first, not in v1. See [SSO](#sso). |
 | Roles and permissions | `spatie/laravel-permission` in each tenant database | Fixed role → permission seeds. Direct per-user permissions are available for later overrides. Its tables live in the tenant database, so its teams feature isn't needed, but its cache needs a tenant prefix. Superuser is a flag on the landlord user plus `Gate::before`. Spatie is the preferred source for third-party packages. |
-| Impersonation | Server side, e.g. `lab404/laravel-impersonate` | No admin tokens in the browser (closes M4) |
+| Impersonation | A small server-side service of our own | Decided 2026-12-19. No admin tokens in the browser (closes M4). The flow is specific to Briefish: a one-time link for a private window, the Tenant Admin limits, audit entries and a session shared across subdomains. `lab404/laravel-impersonate` would cover only the session swap. |
+| Audit log | Our own tables in the landlord and tenant databases | Decided 2026-12-19 (P-58). Made append-only by a Postgres trigger that refuses `UPDATE` and `DELETE`. `spatie/laravel-activitylog` records model changes, and its rows can be edited. |
 | LLM calls | Laravel AI SDK (`laravel/ai`) | Decided 2026-12-19. Stable since March 2026 and built on Prism; use Prism directly only where the SDK falls short. Behind one service that handles credit accounting and rate limiting. |
 | Tests | Pest against local Postgres (Sail/Docker), Playwright for acceptance | |
 
@@ -70,13 +71,13 @@ The old app uses Supabase for Auth, Storage, Realtime, edge functions, PostgREST
 
 | Landlord database | Tenant database |
 |---|---|
-| tenants and their database names | members: role, title, freelancer flag, copy of name and avatar |
-| users and authentication, SSO connections and identities | teams, brands, per-user brand access |
-| which tenants each user may enter | tasks, initiatives, phases and the rest of the domain |
-| super-admin role, impersonation audit | credit wallet and ledger |
-| sessions, failed jobs, job batches, login events | tenant configuration, notifications |
+| tenants and their database names | members: role, freelancer flag, capacity, start day, copy of name and avatar |
+| users and authentication, SSO connections and identities | user tags, brands, per-user brand access |
+| which tenants each user may enter | briefs, projects, milestones, tasks and the rest of the domain |
+| Superuser flag, platform audit log (including impersonation and tenant entry) | credit wallet and ledger |
+| sessions, failed jobs, job batches, login events | tenant configuration, notifications, tenant audit log |
 | platform data: `llm_models`, model prices and markup | reference data: system rows (with `system_key`) and the defaults copied from the template tenant |
-| LLM call usage log (one row per call, with the tenant's uuid) | package tables (permissions, media, activity log) |
+| LLM call usage log (one row per call, with the tenant's uuid) | package tables (permissions, media) |
 
 ### Creating tenant databases
 
@@ -97,6 +98,8 @@ Before writing the production driver, check on a Dev cluster:
 
 Use SQL in production if checks 1 and 2 pass. Otherwise use the API.
 
+**Database names follow the subdomain** (decided 2026-12-19), with a prefix: tenant `acme` has the database `tenant_acme`. That makes it easy to see which database is which while working. The prefix keeps tenant databases apart from the landlord database and Postgres's own. Subdomains are limited to 33 characters of `[a-z0-9-]`, so the name stays within the Cloud API's 40. Renaming a tenant should be very rare. It is a manual Superuser procedure that also renames the database, which needs no open connections to it (`ALTER DATABASE … RENAME TO …`).
+
 **No Postgres role per tenant in v1.**
 
 - Cloud-managed database users exist only for MySQL and RDS clusters. RDS is available only with Private Cloud.
@@ -115,12 +118,12 @@ Microsoft Entra ID is the first SSO provider. It is integrated with **Laravel So
 ### Why
 
 - It is the most widely used route, and the driver is actively maintained. It validates the ID token and exposes its claims, roles and groups.
-- It sits alongside Fortify. Users, sessions, code and password login stay in the app, and nothing changes for tenants without SSO.
+- It sits alongside the app's own login. Users, sessions, code and password login stay in the app, and nothing changes for tenants without SSO.
 - There are no per-connection fees. With tens of tenants, a hosted provider that charges per SSO connection costs more than the small amount of code it saves.
 
 ### Alternatives considered
 
-- **WorkOS AuthKit**, Laravel's official starter-kit variant. The strongest hosted option: SAML and OIDC for every major identity provider, a portal where customer IT sets up the connection, and SCIM directory sync. But it replaces Fortify, keeps users and sessions outside the app, and costs about $125 per connection per month. Worth another look if many customers need providers other than Entra, or need SCIM.
+- **WorkOS AuthKit**, Laravel's official starter-kit variant. The strongest hosted option: SAML and OIDC for every major identity provider, a portal where customer IT sets up the connection, and SCIM directory sync. But it replaces the app's own login, keeps users and sessions outside the app, and costs about $125 per connection per month. Worth another look if many customers need providers other than Entra, or need SCIM.
 - **SAML** (`scaler-tech/laravel-saml2`, the maintained fork of `24slides/laravel-saml2`). Entra supports OIDC natively, which is simpler. Keep it for a customer whose identity provider only does SAML.
 
 ### Design
@@ -198,7 +201,7 @@ All decided. Except for hosting and realtime, the decisions were taken on 2026-1
 | Tenant databases on Laravel Cloud | **Created through a `TenantDatabaseCreator` interface with SQL and Cloud API drivers.** Which one runs in production depends on a short check on a Dev cluster. No Postgres role per tenant. See [Creating tenant databases](#creating-tenant-databases). | Laravel Cloud attaches one database per environment through `DB_DATABASE`. Provisioning has to create the others. |
 | Inertia or API | **Inertia.** No non-browser client is planned: D-01 drops inbound MCP and D-08 has no customer API keys. | Shapes every controller and page |
 | Tenant identification | **Subdomain**, e.g. `acme.briefish.app/tasks/<uuid>`, which keeps the design's paths. Login and the tenant picker are on the apex domain. The session cookie is set on the parent domain, so one login covers every tenant the user belongs to. The tenant finder reads the host and checks membership on every request. Spatie's `EnsureValidTenantSession` isn't used: with a shared session it would reject requests from a second tab open in another tenant. Production uses a Laravel Cloud wildcard domain, preview environments use wildcard subdomains, and local dev uses `*.localhost`. Custom domains per tenant remain possible later. | The old app switches tenant in the session. With separate databases, a second browser tab would then post to the wrong tenant's database. Shapes routing, Wayfinder routes and cookies. |
-| Users and memberships | **As proposed.** Users live in the landlord database. A `members` table in each tenant database, keyed by the landlord user's uuid, holds the role and a copy of the profile. The landlord only records which tenants a user may enter. | Tenant rows reference users (assignees, `created_by`, team and brand access) and can't join across databases. The role must live in one place. Profile changes are copied to each tenant the user belongs to. |
+| Users and memberships | **As proposed.** Users live in the landlord database. A `members` table in each tenant database, keyed by the landlord user's uuid, holds the role and a copy of the profile. The landlord only records which tenants a user may enter. | Tenant rows reference users (assignees, `created_by`, tags and brand access) and can't join across databases. The role must live in one place. Profile changes are copied to each tenant the user belongs to. |
 | Cross-tenant views | **As proposed.** The super admin "All tenants" view of tenant data is dropped, so super admins step into one tenant at a time. Platform reporting comes from landlord tables or a job that loops over tenants. | The old app reaches every tenant's data through `is_platform_scope()` (see `USERS_AND_ROLES.md`) |
 | Global reference data | **Three kinds (D-10).** System values are PHP enums, mirrored as tenant rows with a `system_key` so that references are ordinary foreign keys. A new value reaches existing tenants through a tenant migration. Defaults (including `work_types` and `format_prompts`) are copied from the template tenant at provisioning and are never pushed to existing tenants. Platform data (`llm_models`, and the model prices and markup that replace `credit_costs` under P-50) is landlord only and read live. | `work_types` and `format_prompts` mix global rows with tenant rows and overrides |
 | Platform-wide logs | **Split by owner.** Each LLM call writes a usage row to the landlord (tenant uuid, model, tokens, cost, provider request id) for the daily reconciliation and the Superuser's graph. Its credit debit goes to the tenant's ledger. The two writes aren't atomic. `api_call_logs` is not carried over (P-18). | P-50's reconciliation needs every tenant's usage in one place |
@@ -208,13 +211,13 @@ All decided. Except for hosting and realtime, the decisions were taken on 2026-1
 ### Build
 
 1. **Skeleton.** Laravel + Inertia React starter kit, strict TS, Larastan, Pint, generated types, CI running Pest and Playwright against local Postgres.
-2. **Auth.** Login (password, OTP/magic link), invitations, admin-created users, account closure, soft delete.
+2. **Auth.** Login (email first, then an emailed code or a password), password reset by emailed code, invitations, admin-created users, account closure, soft delete.
 3. **Tenancy core.**
    - landlord and tenant connections, with every model on `UsesLandlordConnection` or `UsesTenantConnection`
    - a tenant finder that reads the tenant from the subdomain, checked against the user's memberships on every request
    - switch tasks for the database, cache prefix, S3 prefix, broadcast channels and rate-limiter keys
    - queues tenant-aware by default
-   - tenants, users, members, teams, brands and per-user brand access, re-modelled from `DATABASE_MODEL.md` and `USERS_AND_ROLES.md`
+   - tenants, users, members, brands and per-user brand access, re-modelled from `DATABASE_MODEL.md` and `USERS_AND_ROLES.md`
    - super admin and impersonation, stepping into one tenant at a time
 4. **Permissions.** Roles and permissions with `spatie/laravel-permission` in each tenant database, Policies and Gates, exposed to the frontend as a permission list for a `useCan()` equivalent.
 5. **Tenant provisioning and deletion.**

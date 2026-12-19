@@ -61,13 +61,14 @@ When a row's decision rests on a proposed default (P-nn), the row cites it. If t
 
 ### Confirmed defaults
 
-The product owner reviewed the proposed defaults on 2026-12-18. These were confirmed. "Today" describes InHouse behaviour, verified in the code. Where the decision differs from what was first proposed, the difference is in **bold**.
+The product owner reviewed the proposed defaults on 2026-12-18. These were confirmed (P-11 and P-58 on 2026-12-19). "Today" describes InHouse behaviour, verified in the code. Where the decision differs from what was first proposed, the difference is in **bold**.
 
 | ID | Topic | Today (InHouse) | Decision for Briefish | Rows |
 |---|---|---|---|---|
 | P-02 | Role-change guards | A user can change their own role (a user_manager can make itself planner); no last-admin guard | Nobody changes their own role; a tenant always keeps ≥1 Tenant Admin | `ROL-02`, `FRB-04` |
 | P-03 | Freelancer | Freelancer creators see only assigned tasks, enforced in the UI only | Same rule, enforced on the server, plus the summary of their tasks' projects. **For messaging, freelancers are treated like any other Creator (D-09).** | `FRB-03`, `TL-22` |
 | P-10 | Tenant choice at login | The last tenant is remembered on the server; with no stored choice, the oldest membership is used | People with more than one tenant are asked at every login, with the last-used tenant preselected | `ONB-09` |
+| P-11 | Self-signup role | Domain self-signup creates an active **viewer** | An active **Briefer** after code verification. No approval step. *(confirmed 2026-12-19)* | `ONB-05` |
 | P-12 | Tenant deactivate / delete | `is_active` only hides the tenant from the switcher; tenants can't be deleted; files are never purged | Deactivating blocks entry to the tenant. Deleting is a soft delete**, and a deleted tenant can be restored. There is no automatic purge: only a Superuser can purge a deleted tenant's data and files. Accounts left with no tenant are closed when the tenant is purged.** | `TEN-07`, `TEN-08`, `NEW-03` (01), `STO-06` |
 | P-13 | Passwords | No forgot-password flow, minimum length 6 | Reset by **emailed code only, not a link, because email scanners use links up. After the reset the person logs in with the new password.** Minimum 10; login rate-limited; the login gate answers the same way whether or not the address has access | `AUTH-02`, `AUTH-10`, `EML-07` |
 | P-14 | Impersonation | A one-time login link, plus an in-session "Switch user" that stores admin tokens in sessionStorage; the edge function also allows user_manager | Server-side impersonation only, started from a one-time link (for the private window). Audited, with a banner. Tenant Admins can impersonate non-admins in their own tenant; Superusers can impersonate anyone. | `ACCT-04`, `ACCT-05`, `ACCT-06`, `PPL-10` |
@@ -107,6 +108,7 @@ The product owner reviewed the proposed defaults on 2026-12-18. These were confi
 | P-55 | Sessions | No idle timeout. Sign-out affects only the current browser. | **48-hour** idle timeout with a "log in again" prompt**, so people who use the app every other day don't have to log in each time**. SSO tenants can turn off passwords. | `AUTH-07`, `AUTH-08` |
 | P-56 | Staffing several people on one plan item | All resources become assignees with an equal split | One Task. % shares come from each person's planned hours. The Planner can split it during review. **People without access to the brand are not considered at all.** Among the rest, assignees are chosen by skill, then least forward load. | `MAI-07`, `TA-01` |
 | P-57 | Final files | A `final_files` attachment field on the top-level task | Deliverables are the approved final proof versions; the Project page lists them | `CARD-17` |
+| P-58 | Audit log | Only impersonation and login-link attempts are logged (`impersonation_audit_log`), with no UI to read it. Superuser tenant switching isn't logged, despite the docs. | One append-only audit log covering impersonation, tenant entry, tenant lifecycle (including demo seed and reset), platform settings, role and brand-access changes, removals, GDPR erasure and file removal. Platform events in the landlord database, tenant events in the tenant database. Pruned after 2 years. Superusers see all of it; Tenant Admins see their own tenant's entries. *(confirmed 2026-12-19)* | `ACCT-06`, `TEN-03` |
 
 ### Still to confirm
 
@@ -116,10 +118,8 @@ The product owner reviewed the proposed defaults on 2026-12-18. These were confi
 |---|---|---|---|---|
 | P-04 | Internal / external | Internal = everyone except viewer and briefer. External proof reviewers see internal comments. | Internal = Creators (including freelancers, per D-09), Planners and Tenant Admins. External = Briefers and link reviewers. Messages and comments can be marked internal-only. | `ROL-09`, `COM-04`, `COM-06`, `PRF-18` |
 | P-05 | Teams | Admin-curated teams that only group Planner Home and reports; `is_lead` is dead | Dropped. Replaced by user tags shared across the tenant, managed by Planners and admins, used for calendar filters and report grouping. | `TEM-*`, `CAL-05` |
-| P-11 | Self-signup role | Domain self-signup creates an active **viewer** | An active **Briefer** after code verification. No approval step. | `ONB-05` |
 | P-28 | AI help on the brief | Paste & auto-fill, meeting transcription, per-field assist, readiness panel, RESEARCH'r panel | Keep paste & auto-fill (from text or a document). The readiness panel is merged into De-Briefer. Everything else is dropped. | `BRF-10`–`BRF-15` |
 | P-51 | GhostwrAIter scope | Short- and long-form, edit, repurpose, brand check, proofread, drafts, banner preview, send to briefer, 4 languages | Keep short- and long-form, edit, brand check, proofread, drafts, and sending to proofing as a task asset. Drop repurpose and banner preview. Languages: Danish and English. | `GW-*` |
-| P-58 | Audit log | Only impersonation and login-link attempts are logged (`impersonation_audit_log`), with no UI to read it. Superuser tenant switching isn't logged, despite the docs. | One append-only audit log covering impersonation, tenant entry, tenant lifecycle (including demo seed and reset), platform settings, role and brand-access changes, removals, GDPR erasure and file removal. Platform events in the landlord database, tenant events in the tenant database. Pruned after 2 years. Superusers see all of it; Tenant Admins see their own tenant's entries. | `ACCT-06`, `TEN-03` |
 
 ## InHouse defects not to carry over
 
@@ -156,6 +156,6 @@ Found while building the inventory. Each one is either designed out of the new s
 
 ## Next steps
 
-1. **Review.** The product owner reviewed the proposed defaults on 2026-12-18. P-04, P-05, P-11, P-28, P-51 and P-58 are [still to confirm](#still-to-confirm). Changes to a P-nn ripple to the rows that cite it.
+1. **Review.** The product owner reviewed the proposed defaults on 2026-12-18, and confirmed P-11 and P-58 on 2026-12-19. P-04, P-05, P-28 and P-51 are [still to confirm](#still-to-confirm). Changes to a P-nn ripple to the rows that cite it.
 2. **Phase 2 foundations,** following the port plan, on Laravel Cloud (D-08).
 3. **Phase 3,** domain by domain. Each behaviour spec starts from that domain's inventory rows marked `keep`, `rework` or `new`. The old e2e specs listed in those rows are the acceptance tests to adapt.
