@@ -93,7 +93,7 @@ P-04, P-05, P-28 and P-51 aren't needed until later stages.
   - `*.localhost` resolves to `::1` only on this machine, so the dev server listens on `[::]`, which accepts IPv4 too. `composer dev` does this, taking the port (8300) from `APP_URL`.
   - In Playwright's Chromium and Firefox: a login on the apex works on two tenant subdomains, a CSRF-protected post from a subdomain is accepted, and logging out on one subdomain ends the session everywhere.
   - Playwright's WebKit can't run on this machine yet: it needs system libraries (`sudo npx playwright install-deps webkit`). Safari matters for Mac users, so this is a prerequisite for Stage 2 if the lanes are to cover WebKit.
-- [ ] **0.5 Project skills.** `.llm/skills/project/SKILL.md` now covers running the app, the services, the checks and the User/Member naming rule, and there is a new `.llm/skills/linting/SKILL.md`. Still open: whether to install Laravel Boost.
+- [x] **0.5 Project skills.** `.llm/skills/project/SKILL.md` covers running the app, the services, the checks and the User/Member naming rule, and `.llm/skills/linting/SKILL.md` covers the checks. Laravel Boost is installed for Claude Code only. `CLAUDE.md` holds project overrides above Boost's generated guidelines: comments, `docs/specs`, and replacing the kit's Fortify flows.
 - [x] **0.6 README.** Setup steps for a fresh clone.
 
 **Exit criteria:** a fresh clone, following the README, ends with `composer check` passing and the welcome page served on a tenant-style subdomain.
@@ -118,7 +118,7 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
 
 ### Slices
 
-- [ ] **1.1 Behaviour spec.** Write `docs/specs/01-tenancy-auth-people.md`, covering the inventory rows in `01-auth-tenancy-shell.md` and the people, roles and brand-access parts of `02-people-roles-brands.md` that fall in this stage. It lists every rule with its test. Reviewed before 1.2 starts.
+- [ ] **1.1 Behaviour spec.** Write `docs/specs/01-tenancy-auth-people.md`, covering the inventory rows in `01-auth-tenancy-shell.md` and the people, roles and brand-access parts of `02-people-roles-brands.md` that fall in this stage. It lists every rule with its test. Reviewed before 1.2 starts. *Draft written 2026-12-19 and waiting for review of its ten questions.*
 - [ ] **1.2 Connections and test harness.**
   - landlord and tenant connections, and `spatie/laravel-multitenancy` 4.x in multi-database mode
   - a Pest architecture test that every model uses `UsesLandlordConnection` or `UsesTenantConnection`
@@ -265,8 +265,8 @@ This order will be reviewed at the end of Stage 2.
 
 | Stage | State |
 |---|---|
-| 0 Skeleton | Done except the Laravel Boost decision |
-| 1 Backend core | Not started |
+| 0 Skeleton | Done |
+| 1 Backend core | Spec drafted, in review |
 | 2 Shell and e2e harness | Outline |
 | 3 First Cloud deployment | Outline |
 | 4+ Domains | Outline |
