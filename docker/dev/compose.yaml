@@ -1,0 +1,26 @@
+# Local services for development and tests.
+# docker compose -f docker/dev/compose.yaml up -d
+name: briefish-dev
+services:
+  db:
+    # Keep the major version in step with the Laravel Cloud cluster.
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U briefish -d briefish_landlord"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  mail:
+    image: axllent/mailpit:v1.30.2
+    ports:
+      - "1026:1025"
+      - "8026:8025"
+volumes:
+  db-data:

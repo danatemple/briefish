@@ -44,6 +44,7 @@ export default defineConfig({
             'tailwind.config.js',
             'resources/js/actions/**',
             'resources/js/components/ui/*',
+            'resources/js/generated/**',
             'resources/js/routes/**',
             'resources/js/wayfinder/**',
         ],
@@ -61,8 +62,14 @@ export default defineConfig({
         htmlWhitespaceSensitivity: 'css',
         ignorePatterns: [
             '.github/**',
+            '.llm/**',
+            'docs/**',
+            '*.md',
+            '*.code-workspace',
+            'docker/**',
             'composer.json',
             'resources/js/components/ui/*',
+            'resources/js/generated/**',
             'resources/views/mail/*',
         ],
         sortTailwindcss: {
