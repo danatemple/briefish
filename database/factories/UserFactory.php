@@ -38,6 +38,16 @@ class UserFactory extends Factory
         ];
     }
 
+    public function superuser(): static
+    {
+        return $this->state(fn (array $attributes) => ['is_superuser' => true]);
+    }
+
+    public function withoutPassword(): static
+    {
+        return $this->state(fn (array $attributes) => ['password' => null]);
+    }
+
     /**
      * Indicate that the model's email address should be unverified.
      */

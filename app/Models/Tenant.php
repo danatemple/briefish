@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Enums\TenantStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\Multitenancy\Models\Tenant as SpatieTenant;
 
@@ -57,5 +58,11 @@ class Tenant extends SpatieTenant
     public function getDatabaseName(): string
     {
         return $this->database;
+    }
+
+    /** @return HasMany<Membership, $this> */
+    public function memberships(): HasMany
+    {
+        return $this->hasMany(Membership::class);
     }
 }

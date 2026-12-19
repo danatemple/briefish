@@ -7,6 +7,7 @@ namespace Tests\Support;
 use App\Enums\TenantStatus;
 use App\Models\Tenant;
 use App\Tenancy\TenantDatabaseName;
+use Database\Seeders\BaseWorldSeeder;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Artisan;
@@ -103,6 +104,8 @@ final class TestDatabases
                 '--force' => true,
             ]));
         }
+
+        Artisan::call('db:seed', ['--class' => BaseWorldSeeder::class, '--force' => true]);
 
         foreach (self::databases() as $database) {
             self::$snapshots[$database] = self::snapshot(self::connectionTo($database));

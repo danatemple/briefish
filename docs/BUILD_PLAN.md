@@ -128,14 +128,14 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
   - tests-only tenant migrations and a `TestWidget` model in `tests/Fixtures`, for proving tenancy mechanics before real tenant models exist
   - helpers `tenant('acme')` and `inTenant('acme', fn () => ...)`
   - **test reset decided: snapshot and restore.** After building the databases, the harness keeps a copy of every row. Before each test it truncates and refills only the databases the previous test wrote to. Measured: about 16 ms per database written, nothing for a test that only reads, 56 ms when a test writes to the landlord and both tenants. Per-test transactions would cost 0.25 ms but can't work here: Spatie purges the tenant connection on every switch, which drops the open transaction, and later writes would then persist between tests. If the restore gets slow as tables are added, it can be narrowed to the tables a test wrote to.
-- [ ] **1.3 Base seed (personas).** One seeder that builds the standard world. Pest uses it from this stage, and it becomes the base seed for the Playwright lanes in Stage 2, so the people in unit tests and acceptance tests are the same. Proposed contents:
-  - the template tenant
-  - two customer tenants, `acme` and `zenith`
-  - in `acme`: a Tenant Admin, a Planner, a Creator, a freelancer Creator, a Briefer, an invited person who hasn't signed up, two brands (the Planner and Creator are granted only one) and one archived brand
-  - in `zenith`: a Tenant Admin and a Planner
-  - one person in both tenants with a different role in each
-  - a Superuser, and a closed account
-- [ ] **1.4 Landlord identity.** Users (uuid, lower-cased unique email, name, nullable password, Superuser flag, closed state), `user_identities` (empty until SSO, matched on provider + `tid` + `oid`), and memberships (which tenants a user may enter, pending or active, last entered). An artisan command creates a Superuser. A platform-level guard keeps at least one Superuser.
+- [x] **1.3 Base seed (personas).** `Database\Seeders\BaseWorldSeeder` builds the standard world. Pest uses it from 1.4, and it becomes the base seed for the Playwright lanes in Stage 2, so the people in unit tests and acceptance tests are the same. The people are listed in the [spec](specs/01-tenancy-auth-people.md#base-seed). **Decided: the seed grows with each slice** instead of being built in one go, so each part is seeded by the slice that adds its tables:
+  - 1.4: accounts, memberships and member rows for `acme` and `zenith`, including the pending invitation, the invited person and the closed account
+  - 1.5: the template tenant, and the tenants made by provisioning instead of by the test harness
+  - 1.9: roles. 1.10: brands, grants and the archived brand. 1.11: self-signup domains.
+- [x] **1.4 Landlord identity.** Users (uuid, lower-cased unique email, name, nullable password, Superuser flag, closed state), `user_identities` (empty until SSO, matched on provider + `tid` + `oid`), and memberships (which tenants a user may enter, pending or active, last entered). An artisan command creates a Superuser. A platform-level guard keeps at least one Superuser.
+  - a check constraint keeps emails lower-case and trimmed in the database as well as in the model
+  - the tenant `members` table, whose id is the account's id. An architecture test keeps tenant models from referring to `User`.
+  - `user:create-superuser` and `user:revoke-superuser`. They aren't audited yet; 1.13 adds that (X1, A3).
 - [ ] **1.5 Tenants and provisioning.**
   - the tenant model with status (provisioning, active, failed, deactivated, deleted), template and demo flags, subdomain and database name
   - subdomain validation: length, characters, and reserved names such as `www`, `app`, `api`, `admin` and `mail`
@@ -160,6 +160,7 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
   - logout
   - the session cookie on the parent domain
   - tests for enumeration-safe responses, code expiry and single use, the rate limits, and that closed accounts can't log in
+  - remove what the starter kit's Fortify setup brought: registration, email verification, 2FA, passkeys, its password reset, `remember_token`, `email_verified_at`, the two-factor and passkeys migrations, `password_reset_tokens`, and the kit's auth tests and pages
 - [ ] **1.8 Entering a tenant.**
   - the tenant finder reads the subdomain and checks membership on every request
   - refused: non-members, and tenants that are provisioning, failed, deactivated or deleted. The template tenant is refused to everyone except Superusers.
@@ -267,7 +268,7 @@ This order will be reviewed at the end of Stage 2.
 | Stage | State |
 |---|---|
 | 0 Skeleton | Done |
-| 1 Backend core | 1.1 and 1.2 done; 1.3 next |
+| 1 Backend core | 1.1–1.4 done; 1.5 next |
 | 2 Shell and e2e harness | Outline |
 | 3 First Cloud deployment | Outline |
 | 4+ Domains | Outline |
