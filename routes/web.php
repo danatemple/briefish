@@ -9,7 +9,11 @@ use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Auth\PasswordLoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\BrandController;
+use App\Http\Controllers\EmailDomainController;
+use App\Http\Controllers\InvitationController;
+use App\Http\Controllers\PeopleController;
 use App\Http\Controllers\Profile\PasswordController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TenantHomeController;
 use App\Http\Controllers\TenantPickerController;
 use App\Http\Middleware\EnterTenant;
@@ -31,6 +35,10 @@ Route::domain(config()->string('tenancy.apex_domain'))->group(function () {
         Route::post('logout', LogoutController::class)->name('logout');
         Route::get('tenants', [TenantPickerController::class, 'index'])->name('tenants.index');
         Route::put('profile/password', [PasswordController::class, 'update'])->middleware('throttle:6,1')->name('profile.password.update');
+        Route::get('profile', [ProfileController::class, 'show'])->name('profile.show');
+        Route::patch('profile', [ProfileController::class, 'update'])->name('profile.update');
+        Route::post('invitations/{membership}/accept', [InvitationController::class, 'accept'])->name('invitations.accept');
+        Route::post('invitations/{membership}/decline', [InvitationController::class, 'decline'])->name('invitations.decline');
     });
 });
 
@@ -46,5 +54,20 @@ Route::domain('{tenant}.'.config()->string('tenancy.apex_domain'))
             Route::patch('/brands/{brand}', 'update')->name('brands.update');
             Route::post('/brands/{brand}/archive', 'archive')->name('brands.archive');
             Route::post('/brands/{brand}/unarchive', 'unarchive')->name('brands.unarchive');
+        });
+
+        Route::middleware('can:'.Permission::TenantSettingsManage->value)->controller(EmailDomainController::class)->group(function () {
+            Route::get('/settings/email-domains', 'index')->name('email-domains.index');
+            Route::post('/settings/email-domains', 'store')->name('email-domains.store');
+            Route::delete('/settings/email-domains/{emailDomain}', 'destroy')->whereUuid('emailDomain')->name('email-domains.destroy');
+        });
+
+        Route::get('/people/{member}', [PeopleController::class, 'show'])->name('people.show');
+
+        Route::middleware('can:'.Permission::PeopleManage->value)->controller(PeopleController::class)->group(function () {
+            Route::get('/people', 'index')->name('people.index');
+            Route::post('/people', 'store')->name('people.store');
+            Route::patch('/people/{member}', 'update')->name('people.update');
+            Route::delete('/people/{member}', 'destroy')->name('people.destroy');
         });
     });

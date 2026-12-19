@@ -38,6 +38,7 @@ final class PurgeTenant
 
         DB::connection('landlord')->transaction(function () use ($tenant): void {
             $tenant->memberships()->delete();
+            $tenant->emailDomains()->delete();
             User::query()->where('last_tenant_id', $tenant->id)->update(['last_tenant_id' => null]);
             $tenant->forceDelete();
         });

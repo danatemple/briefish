@@ -248,7 +248,7 @@ All of this is inside a tenant and needs `people.manage`, unless the rule says o
 | P7 | Removing a person: you can't remove yourself, and R7 applies. Their landlord membership is deleted, their member row becomes `removed` with `removed_at`, and their role and brand grants are cleared. Their name stays on history. If they have no other membership and aren't a Superuser, their account is closed (X3). Audited. | self refused; last admin refused; membership gone; member row kept as removed; account closed only when no other tenant; entry refused from the next request |
 | P8 | Any member can read a short profile of any other listed member: name and role (skills come later). The full profile (email, brand grants, capacity, start day, member since, last login) is for the person themselves and for `people.manage`. | short and full profile per role |
 | P9 | Person pickers (in later stages) offer only members who can see the item's brand. Stage 1 provides the query for "members who can see brand X". | query results per brand |
-| P10 | An id that no longer resolves to a member shows as "No longer in this workspace". | resolver on a removed id and an unknown id |
+| P10 | Someone removed is still shown by name, marked as no longer in the workspace. An id with no member row at all shows as "No longer in this workspace". | resolver on a removed id and an unknown id |
 
 ## Invitations and self-signup
 
@@ -258,12 +258,12 @@ No email link carries a login token, a code or anything that acts when opened. L
 |---|---|---|
 | I1 | Adding a person whose email has no account creates the account (no password), an **active** membership and an **invited** member with the role, grants and other details. The invitation email links to the login page with the email filled in. The person logs in by code. | records created; email content has no token; first login and entry make the member active |
 | I2 | Adding a person whose email has an account creates a **pending** membership and an invited member. The email tells them to log in and accept. Pending grants nothing. | pending membership can't enter (E4); email content |
-| I3 | Accepting a pending invitation (apex, from the user menu in Stage 2) makes the membership active. It doesn't enter the tenant. Declining deletes the membership and marks the member removed. Neither is possible while impersonating. | accept; decline; both refused while impersonating |
+| I3 | Accepting a pending invitation (apex, from the user menu in Stage 2) makes the membership active. It doesn't enter the tenant. Declining deletes the membership and marks the member removed, even if they were the only (invited) Tenant Admin. Neither is possible while impersonating. | accept; decline; both refused while impersonating |
 | I4 | Re-inviting someone who was removed or who declined reuses their member row, with the new details. | member row reused; status invited |
 | I5 | Adding a person who is already an active or invited member is refused with a clear message. Adding a Superuser's address is refused (Q9). Adding a closed account's former address creates a new account, because the closed account's email was scrubbed. | each case |
 | I6 | Adding a person writes to two databases. The landlord rows are written first, then the tenant rows in one transaction. If the tenant transaction fails, the landlord rows written by this request are deleted again, including the account if it was created by this request. The email is sent only after both have succeeded. | a forced tenant failure leaves no account, membership or email; a forced landlord failure writes nothing in the tenant |
-| SU1 | Self-signup: a Tenant Admin lists email domains for their tenant. A domain can belong to only one tenant; the refusal never names the other tenant. | domain added; domain taken by another tenant refused with a message that doesn't name it |
-| SU2 | An address with **no account** at a listed domain can ask for a code (L2). Entering it creates the account, an active membership and an active **Briefer** member with no brand grants, and logs them in (P-11). | flow end to end; role Briefer; no grants |
+| SU1 | Self-signup: a Tenant Admin (`tenant-settings.manage`) lists email domains for their tenant. A domain can belong to only one tenant; the refusal never names the other tenant. | domain added; domain taken by another tenant refused with a message that doesn't name it |
+| SU2 | An address with **no account** at a listed domain can ask for a code (L2). Entering it creates the account (named from the address, changeable on the profile), an active membership and an active **Briefer** member with no brand grants, and logs them in (P-11). | flow end to end; role Briefer; no grants |
 | SU3 | An address that already has an account isn't added to a tenant by its domain. They need an invitation. | existing account at the domain gets no membership |
 | SU4 | Someone removed from a tenant can't rejoin it by self-signup, even if their account was closed and the address now has no account (Q3). | removed person's address refused for that tenant, allowed for another domain tenant |
 
@@ -275,7 +275,7 @@ No email link carries a login token, a code or anything that acts when opened. L
 | X2 | A closed account can't log in by any method, and its sessions end. | code, password and impersonation all refused after closure; existing session refused |
 | X3 | Closing an account sets `closed_at` and `closed_by`, replaces the email with `closed-<user id>@closed.invalid`, removes the password, deletes its sessions, impersonation tokens and pending codes, and keeps the name. Closing is idempotent. Audited. | each effect; second close is a no-op |
 | X4 | A user can read and edit their own profile on the apex: name, password (S5), and the email-digest preference. Email changes aren't in v1. | edit name and preference |
-| X5 | A name change is copied to the user's member row in every tenant they belong to, by a tenant-aware job per tenant. | after the jobs run, every tenant shows the new name |
+| X5 | A name change is copied to the user's member row in every tenant they belong to (pending or active), by a tenant-aware job per tenant. A Superuser's hidden member rows take the new name when they next enter. | after the jobs run, every tenant shows the new name |
 | X6 | "Last login" comes from `users.last_login_at`. "Member since" is the member's `joined_at`. | values on the profile |
 
 ## Impersonation

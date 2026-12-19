@@ -9,8 +9,11 @@ use App\Enums\MemberKind;
 use App\Enums\MemberStatus;
 use App\Enums\Role;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Str;
 use Spatie\Multitenancy\Models\Concerns\UsesTenantConnection;
 use Spatie\Permission\Traits\HasRoles;
 
@@ -70,6 +73,20 @@ class Member extends Model
             'joined_at' => 'immutable_datetime',
             'removed_at' => 'immutable_datetime',
         ];
+    }
+
+    /**
+     * People routes only reach members who are listed (P1): not removed, not a Superuser's
+     * hidden row. Anything else, including a malformed id, is not found.
+     *
+     * @param  Builder<self>|Relation<self, Model, mixed>  $query
+     * @return Builder<self>|Relation<self, Model, mixed>
+     */
+    public function resolveRouteBindingQuery($query, $value, $field = null): Builder|Relation
+    {
+        return parent::resolveRouteBindingQuery($query, Str::isUuid($value) ? $value : null, $field)
+            ->where('kind', MemberKind::Person)
+            ->where('status', '!=', MemberStatus::Removed);
     }
 
     /** @return BelongsToMany<Brand, $this> */

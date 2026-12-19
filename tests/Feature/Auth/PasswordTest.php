@@ -43,7 +43,7 @@ it('S4: resets a password by emailed code, ends every session and logs nobody in
 });
 
 it('S4: sends a reset code only to an address with access, answering the same for any address', function () {
-    $responses = collect(['admin.ada@acme.test', 'nobody@acme.test'])->map(function (string $email): array {
+    $responses = collect(['admin.ada@acme.test', 'nobody@unlisted.test'])->map(function (string $email): array {
         $response = browser()->post('/password/forgot', ['email' => $email]);
         $response->assertSessionHas('status', CodeLoginController::SENT);
 

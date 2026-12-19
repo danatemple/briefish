@@ -55,3 +55,10 @@ A decision made during the build goes into the design or the port plan, not only
 - With nobody logged in (jobs, console) the scope filters nothing. To check someone else, use `app(BrandAccess::class)->visibleTo($query, $user)`.
 - Validate a brand chosen for a new or moved item with `new AssignableBrand($user)`. Offer brands from `BrandAccess::offeredTo($user)`.
 - In tests, a query run while `actingAs()` someone is filtered for them; use `withoutGlobalScopes()` to read everything.
+
+## People and accounts
+
+- Anything that adds someone to a tenant writes two databases: go through `EnrolInTenant`, which writes the landlord rows first and deletes them again if the tenant transaction fails.
+- Throw `ActionRefused` for a broken business rule; a request gets it back as a validation error on `action`.
+- Don't switch tenants inside a transaction on the tenant connection: `Tenant::execute()` reconnects it. `RenameAccount::copyToTenants()` switches tenants, so call it after the transaction.
+- Member route binding (`{member}`) only finds listed members: not removed, not a Superuser's hidden row.

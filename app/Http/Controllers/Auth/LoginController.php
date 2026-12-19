@@ -24,7 +24,8 @@ class LoginController extends Controller
         }
 
         return Inertia::render('auth/login', [
-            'email' => $request->session()->get(self::EMAIL_KEY),
+            // The invitation email links here with the address filled in (I1).
+            'email' => $request->session()->get(self::EMAIL_KEY) ?? (is_string($request->query('email')) ? User::normaliseEmail($request->query('email')) : null),
             'status' => $request->session()->get('status'),
         ]);
     }

@@ -9,7 +9,7 @@ beforeEach(fn () => Mail::fake());
 it('L6: allows one code request per minute per address, without affecting other addresses', function () {
     browser()->post('/login/code/send', ['email' => 'admin.ada@acme.test'])->assertRedirect();
     browser()->post('/login/code/send', ['email' => 'Admin.Ada@acme.test'])->assertTooManyRequests();
-    browser()->post('/login/code/send', ['email' => 'nobody@acme.test'])->assertRedirect();
+    browser()->post('/login/code/send', ['email' => 'nobody@unlisted.test'])->assertRedirect();
 
     $this->travel(61)->seconds();
     browser()->post('/login/code/send', ['email' => 'admin.ada@acme.test'])->assertRedirect();
@@ -25,7 +25,7 @@ it('L6: allows five code requests per hour per address', function () {
 });
 
 it('L6: answers a limited unknown address exactly as a limited known one', function () {
-    $responses = collect(['admin.ada@acme.test', 'nobody@acme.test'])->map(function (string $email): array {
+    $responses = collect(['admin.ada@acme.test', 'nobody@unlisted.test'])->map(function (string $email): array {
         browser()->post('/login/code/send', ['email' => $email]);
         $response = browser()->post('/login/code/send', ['email' => $email]);
 

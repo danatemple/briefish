@@ -21,7 +21,7 @@ function fourKindsOfAddress(): array
     $closed = User::query()->where('name', 'Closed Cleo')->sole();
 
     return [
-        'unknown' => 'nobody@acme.test',
+        'unknown' => 'nobody@unlisted.test',
         'closed' => $closed->email,
         'no access' => User::factory()->create()->email,
         'valid' => 'admin.ada@acme.test',
@@ -165,7 +165,7 @@ it('L5: gives the same error for every failed password login', function (Closure
     'wrong password' => [fn (): string => 'admin.ada@acme.test', 'not-the-password'],
     'no password set' => [fn (): string => 'invited.ivy@acme.test', 'briefish-dev-password'],
     'closed account' => [fn (): string => User::query()->where('name', 'Closed Cleo')->sole()->email, 'briefish-dev-password'],
-    'unknown address' => [fn (): string => 'nobody@acme.test', 'briefish-dev-password'],
+    'unknown address' => [fn (): string => 'nobody@unlisted.test', 'briefish-dev-password'],
 ]);
 
 it('L7: regenerates the session, records the login time and writes a login event', function () {

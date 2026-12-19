@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Http\Middleware\EnterTenant;
 use App\Mail\LoginCodeMail;
+use App\Models\Brand;
+use App\Models\Member;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
@@ -105,4 +107,15 @@ function codeLoggedInBrowserFor(string $email): Browser
     $browser->post('/login/code', ['email' => $email, 'code' => sentCode($email)])->assertRedirect();
 
     return $browser;
+}
+
+function acmeBrandId(string $name): string
+{
+    return inTenant('acme', fn (): string => Brand::query()->withoutGlobalScopes()->where('name', $name)->value('id'));
+}
+
+/** Needs the member's tenant to be current. */
+function memberFor(string $email): Member
+{
+    return Member::query()->findOrFail(account($email)->id);
 }

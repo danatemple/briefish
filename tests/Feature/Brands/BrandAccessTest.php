@@ -13,11 +13,6 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Tests\Fixtures\Models\TestBrandItem;
 
-function acmeBrandId(string $name): string
-{
-    return inTenant('acme', fn (): string => Brand::query()->withoutGlobalScopes()->where('name', $name)->value('id'));
-}
-
 /** @return array<string, string> item name => id, one item per acme brand */
 function seedAcmeItems(): array
 {

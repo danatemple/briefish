@@ -150,7 +150,7 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
   - **Decided:** provisioning a tenant fails until the template tenant is active, so a new tenant never silently starts without its defaults.
   - **Decided:** `tenants:migrate` includes deleted and deactivated tenants, so a restored tenant has an up-to-date schema.
   - the base seed now provisions template, acme and zenith through the real provisioning, and the test harness uses it. After each test the harness drops any tenant database other than those three, and any table a test created.
-  - roles are seeded by provisioning from 1.9. Purge doesn't yet clear email domains (1.11) or impersonation tokens (1.12); cache entries came with 1.6. The lifecycle commands aren't audited until 1.13 (T13).
+  - roles are seeded by provisioning from 1.9. Purge clears email domains (from 1.11) but not yet impersonation tokens (1.12); cache entries came with 1.6. The lifecycle commands aren't audited until 1.13 (T13).
   - `CloseAccount` came forward from the accounts work, because purge needs it. It ends sessions; deleting codes and impersonation tokens joins it with those tables.
 - [x] **1.6 Tenant context.**
   - switch tasks for the database, cache prefix, filesystem prefix, the `spatie/laravel-permission` cache and rate-limiter keys, plus a helper that builds broadcast channel names (Reverb comes later)
@@ -219,13 +219,24 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
   - brand names are unique ignoring case through a `lower(name)` unique index, checked in validation first. Colours are stored as lower-case `#rrggbb`.
   - grants name who granted them (`granted_by`, a member id). The B7 audit entry comes with 1.13; `SetBrandGrants` returns the brands added and removed for it. Setting grants from the People page, behind `people.manage`, comes with 1.11.
   - PHPStan now also analyses `tests/Fixtures`, so the brand concern is checked through the test model that uses it.
-- [ ] **1.11 People management.**
+- [x] **1.11 People management.**
   - invite a new account (shown as "Invited" until they sign up) and invite an existing account to another tenant (accept or decline)
   - admin-created users with role, brand access, capacity and start day, saved as one transaction
   - edit; remove a member (ends the membership, keeps their name on history, closes the account if no tenant is left)
   - domain self-signup, verified by code, joining as Briefer (P-11)
   - copying profile changes to every tenant the person belongs to
   - the invitation and code emails as Mailables, tested with `Mail::fake` and once against Mailpit
+  - done as: actions in `app/Actions/People` (`AddPerson`, `UpdatePerson`, `RemovePerson`, `RespondToInvitation`, with `EnrolInTenant` doing the two-database write of I6 and `MarkMemberRemoved` the tenant side of removal and decline). `PeopleController` serves P1–P8, `EmailDomainController` SU1, `InvitationController` I3 and `ProfileController` X4 on the apex. `DomainSignup` decides and performs self-signup inside the code login. `CopyAccountName` is the tenant-aware job for X5. `BrandAccess::membersWhoCanSee()` is P9 and `PersonReferences` P10.
+  - **Decided:** an `ActionRefused` from any request comes back as a validation error on the `action` key (JSON 422 for JSON requests), so pages show refusals like any other form error. It isn't reported to the log.
+  - **Decided:** editing a person sends the whole form (role, grants, capacity, start day, freelancer flag); the name is optional. A Tenant Admin may change the name only while the person is invited (Q2); the person themselves and a Superuser always may. The account's name is saved last inside the tenant transaction, so a landlord failure rolls the edit back.
+  - **Decided:** a self-signup account is named from its address (`jo.bloggs@` becomes "Jo Bloggs"), since signup asks only for the email; they can change it on their profile.
+  - **Decided:** declining an invitation is allowed even when the person is the only (invited) Tenant Admin: it is their own choice. R7 still applies to removal by someone else.
+  - **Decided:** P10 keeps the name of someone removed, marked as former, and shows "No longer in this workspace" only for an id with no member row at all. That keeps P7's "their name stays on history".
+  - **Decided:** a Superuser's name change isn't copied by X5, because they have no memberships to find their tenants by. Their hidden member rows take the new name when they next enter.
+  - removing someone ends their sessions only when it closes their account; otherwise `EnterTenant` refuses them from the next request. Their `last_tenant_id` is cleared if it pointed at the tenant.
+  - the Mailpit test (`tests/Feature/Mail/MailpitTest.php`, group `mailpit`) sends the invitation and code emails over SMTP to the local Mailpit and reads them back through its API. It skips itself when Mailpit isn't running, as on CI; `MAILPIT_URL` overrides the API address.
+  - auth tests now use `nobody@unlisted.test` as the unknown address, because `acme.test` is acme's signup domain in the base seed.
+  - left for later: audit entries for removal (P7), grant changes (B7), refused role changes (R6) and refused additions come with 1.13. Refusing to accept or decline while impersonating (I3) comes with 1.12. Nothing yet stops an admin listing a public mail domain such as `gmail.com`, which would let anyone with an address there join as a Briefer.
 - [ ] **1.12 Impersonation.**
   - a one-time link (single use, short-lived, audited when issued)
   - the server-side session swap, a banner flag in the shared props, and ending it (audited when started and ended)
@@ -310,7 +321,7 @@ This order will be reviewed at the end of Stage 2.
 | Stage | State |
 |---|---|
 | 0 Skeleton | Done |
-| 1 Backend core | 1.1–1.10 done; 1.11 next |
+| 1 Backend core | 1.1–1.11 done; 1.12 next |
 | 2 Shell and e2e harness | Outline |
 | 3 First Cloud deployment | Outline |
 | 4+ Domains | Outline |

@@ -1,6 +1,8 @@
 <x-mail::message>
 @if ($forPasswordReset)
 Use this code to choose a new password for {{ $appName }}:
+@elseif ($forSignup)
+Use this code to create your {{ $appName }} account:
 @else
 Use this code to log in to {{ $appName }}:
 @endif

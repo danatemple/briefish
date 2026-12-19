@@ -76,7 +76,10 @@ class BaseWorldSeeder extends Seeder
         ],
     ];
 
-    /** Who grants brands in each tenant, so grants name a real member. */
+    /** @var array<string, list<string>> */
+    public const array EMAIL_DOMAINS = ['acme' => ['acme.test']];
+
+    /** Who grants brands and lists email domains in each tenant, so those rows name a real person. */
     private const array GRANTED_BY = ['acme' => 'admin.ada@acme.test', 'zenith' => 'admin.zed@zenith.test'];
 
     public function __construct(
@@ -142,6 +145,15 @@ class BaseWorldSeeder extends Seeder
         }
 
         $this->grantBrands($tenants);
+
+        foreach (self::EMAIL_DOMAINS as $subdomain => $domains) {
+            foreach ($domains as $domain) {
+                $tenants[$subdomain]->emailDomains()->create([
+                    'domain' => $domain,
+                    'created_by' => User::query()->where('email', self::GRANTED_BY[$subdomain])->value('id'),
+                ]);
+            }
+        }
     }
 
     /** @param array<string, Tenant> $tenants */

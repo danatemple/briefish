@@ -26,6 +26,7 @@ class LoginCodeMail extends Mailable implements NotTenantAware, ShouldQueue
 
         return new Envelope(subject: match ($this->purpose) {
             AuthCodePurpose::PasswordReset => "Your {$app} password reset code",
+            AuthCodePurpose::Signup => "Your code to join {$app}",
             default => "Your {$app} login code",
         });
     }
@@ -36,6 +37,7 @@ class LoginCodeMail extends Mailable implements NotTenantAware, ShouldQueue
             'appName' => config()->string('app.name'),
             'minutes' => LoginCodes::MINUTES_VALID,
             'forPasswordReset' => $this->purpose === AuthCodePurpose::PasswordReset,
+            'forSignup' => $this->purpose === AuthCodePurpose::Signup,
         ]);
     }
 }

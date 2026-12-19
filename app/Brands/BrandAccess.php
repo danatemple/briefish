@@ -9,6 +9,7 @@ use App\Enums\MemberKind;
 use App\Enums\MemberStatus;
 use App\Enums\Permission;
 use App\Models\Brand;
+use App\Models\Member;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -68,6 +69,25 @@ final readonly class BrandAccess
     public function offeredTo(User $user): Builder
     {
         return $this->visibleTo(Brand::query(), $user)->whereNull('archived_at')->orderBy('name');
+    }
+
+    /**
+     * Spec P9: members a person picker may offer for an item in this brand. Superusers
+     * aren't offered: they are never assigned.
+     *
+     * @return Builder<Member>
+     */
+    public function membersWhoCanSee(Brand $brand): Builder
+    {
+        return Member::query()
+            ->where('kind', MemberKind::Person)
+            ->where('status', '!=', MemberStatus::Removed)
+            ->where(fn (Builder $query) => $query
+                ->whereExists(fn (QueryBuilder $grant) => $grant
+                    ->from('brand_member')
+                    ->whereColumn('brand_member.member_id', 'members.id')
+                    ->where('brand_member.brand_id', $brand->id))
+                ->orWhereHas('roles.permissions', fn (Builder $permission) => $permission->where('name', Permission::BrandsSeeAll->value)));
     }
 
     private function grantedBrandIds(User $user): QueryBuilder

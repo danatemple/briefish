@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\TenantStatus;
+use App\Tenancy\NoCurrentTenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -55,6 +56,17 @@ class Tenant extends SpatieTenant
         ];
     }
 
+    public static function currentOrFail(): self
+    {
+        $tenant = self::current();
+
+        if (! $tenant instanceof self) {
+            throw new NoCurrentTenant('This needs a current tenant.');
+        }
+
+        return $tenant;
+    }
+
     /**
      * @template TResult
      *
@@ -75,5 +87,11 @@ class Tenant extends SpatieTenant
     public function memberships(): HasMany
     {
         return $this->hasMany(Membership::class);
+    }
+
+    /** @return HasMany<TenantEmailDomain, $this> */
+    public function emailDomains(): HasMany
+    {
+        return $this->hasMany(TenantEmailDomain::class);
     }
 }

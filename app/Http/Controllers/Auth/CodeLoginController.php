@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Auth\AccountAccess;
 use App\Auth\CompleteLogin;
+use App\Auth\DomainSignup;
 use App\Auth\LoginCodes;
 use App\Auth\LoginDestination;
 use App\Enums\AuthCodePurpose;
@@ -25,13 +26,17 @@ class CodeLoginController extends Controller
 
     public const string WRONG_CODE = 'That code is wrong or has expired.';
 
-    public function send(Request $request, AccountAccess $access, LoginCodes $codes): RedirectResponse
+    public function send(Request $request, AccountAccess $access, LoginCodes $codes, DomainSignup $signup): RedirectResponse
     {
         $email = LoginController::validatedEmail($request);
         $user = User::query()->where('email', $email)->first();
+        $purpose = match (true) {
+            $user !== null => $access->hasAccess($user) ? AuthCodePurpose::Login : null,
+            default => $signup->tenantFor($email) !== null ? AuthCodePurpose::Signup : null,
+        };
 
-        if ($user !== null && $access->hasAccess($user)) {
-            Mail::to($email)->queue(new LoginCodeMail($codes->issue($email, AuthCodePurpose::Login), AuthCodePurpose::Login));
+        if ($purpose !== null) {
+            Mail::to($email)->queue(new LoginCodeMail($codes->issue($email, $purpose), $purpose));
         }
 
         $request->session()->put(LoginController::EMAIL_KEY, $email);
@@ -39,14 +44,23 @@ class CodeLoginController extends Controller
         return redirect()->route('login')->with('status', self::SENT);
     }
 
-    public function store(Request $request, LoginCodes $codes, CompleteLogin $completeLogin, LoginDestination $destination): Response
+    /** A code for an address with no account signs it up, if its domain still allows that. */
+    public function store(Request $request, LoginCodes $codes, CompleteLogin $completeLogin, LoginDestination $destination, DomainSignup $signup): Response
     {
         $email = LoginController::validatedEmail($request);
         $request->validate(['code' => ['required', 'string']]);
+        $code = $request->string('code')->trim()->toString();
 
         $user = User::query()->where('email', $email)->first();
 
-        if ($user === null || $user->isClosed() || ! $codes->consume($email, AuthCodePurpose::Login, $request->string('code')->trim()->toString())) {
+        if ($user === null) {
+            $tenant = $signup->tenantFor($email);
+            $user = $tenant !== null && $codes->consume($email, AuthCodePurpose::Signup, $code) ? $signup->signUp($email, $tenant) : null;
+        } elseif ($user->isClosed() || ! $codes->consume($email, AuthCodePurpose::Login, $code)) {
+            $user = null;
+        }
+
+        if ($user === null) {
             throw ValidationException::withMessages(['code' => self::WRONG_CODE]);
         }
 

@@ -11,6 +11,12 @@ enum Role: string
     case Planner = 'planner';
     case TenantAdmin = 'tenant_admin';
 
+    /** Spec P4. */
+    public function allowsFreelancer(): bool
+    {
+        return $this === self::Creator;
+    }
+
     /** @return list<Permission> */
     public function permissions(): array
     {

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Auth\SessionEnded;
+use App\Exceptions\ActionRefused;
 use App\Http\Middleware\EnterTenant;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -42,6 +43,16 @@ return Application::configure(basePath: dirname(__DIR__))
         // Inertia requests can't follow a redirect to the login page without losing the
         // page the person is on, so the frontend gets a 401 and asks them to log in again.
         // A CSRF failure there means the session has gone too.
+        $exceptions->dontReport(ActionRefused::class);
+
+        // A broken business rule is answered like a failed form field, so the page shows
+        // the message where the person is.
+        $exceptions->render(function (ActionRefused $refused, Request $request) {
+            return $request->expectsJson()
+                ? response()->json(['message' => $refused->getMessage(), 'errors' => ['action' => [$refused->getMessage()]]], 422)
+                : back()->withInput()->withErrors(['action' => $refused->getMessage()]);
+        });
+
         $exceptions->render(function (AuthenticationException $exception, Request $request) {
             return $request->inertia() ? SessionEnded::response() : null;
         });
