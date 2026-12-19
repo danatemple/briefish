@@ -8,6 +8,7 @@ use App\Actions\Accounts\CloseAccount;
 use App\Actions\Tenants\CreateTenant;
 use App\Enums\MembershipStatus;
 use App\Enums\MemberStatus;
+use App\Enums\Role;
 use App\Enums\TenantStatus;
 use App\Models\Member;
 use App\Models\Membership;
@@ -35,29 +36,29 @@ class BaseWorldSeeder extends Seeder
      * account that hasn't logged in yet; a `pending` membership is an existing account
      * that hasn't accepted the invitation.
      *
-     * @var array<string, array{name: string, superuser?: bool, closed?: bool, never_logged_in?: bool, tenants: array<string, array{role: string, membership?: MembershipStatus|null, member?: MemberStatus, freelancer?: bool}>}>
+     * @var array<string, array{name: string, superuser?: bool, closed?: bool, never_logged_in?: bool, tenants: array<string, array{role: Role, membership?: MembershipStatus|null, member?: MemberStatus, freelancer?: bool}>}>
      */
     public const array PEOPLE = [
         'super.sam@briefish.test' => ['name' => 'Super Sam', 'superuser' => true, 'tenants' => []],
-        'admin.ada@acme.test' => ['name' => 'Admin Ada', 'tenants' => ['acme' => ['role' => 'tenant_admin']]],
+        'admin.ada@acme.test' => ['name' => 'Admin Ada', 'tenants' => ['acme' => ['role' => Role::TenantAdmin]]],
         'planner.pia@acme.test' => ['name' => 'Planner Pia', 'tenants' => [
-            'acme' => ['role' => 'planner'],
-            'zenith' => ['role' => 'planner', 'membership' => MembershipStatus::Pending, 'member' => MemberStatus::Invited],
+            'acme' => ['role' => Role::Planner],
+            'zenith' => ['role' => Role::Planner, 'membership' => MembershipStatus::Pending, 'member' => MemberStatus::Invited],
         ]],
-        'creator.cai@acme.test' => ['name' => 'Creator Cai', 'tenants' => ['acme' => ['role' => 'creator']]],
-        'freelancer.fay@acme.test' => ['name' => 'Freelancer Fay', 'tenants' => ['acme' => ['role' => 'creator', 'freelancer' => true]]],
-        'briefer.bo@acme.test' => ['name' => 'Briefer Bo', 'tenants' => ['acme' => ['role' => 'briefer']]],
+        'creator.cai@acme.test' => ['name' => 'Creator Cai', 'tenants' => ['acme' => ['role' => Role::Creator]]],
+        'freelancer.fay@acme.test' => ['name' => 'Freelancer Fay', 'tenants' => ['acme' => ['role' => Role::Creator, 'freelancer' => true]]],
+        'briefer.bo@acme.test' => ['name' => 'Briefer Bo', 'tenants' => ['acme' => ['role' => Role::Briefer]]],
         'invited.ivy@acme.test' => ['name' => 'Invited Ivy', 'never_logged_in' => true, 'tenants' => [
-            'acme' => ['role' => 'creator', 'member' => MemberStatus::Invited],
+            'acme' => ['role' => Role::Creator, 'member' => MemberStatus::Invited],
         ]],
         'multi.max@briefish.test' => ['name' => 'Multi Max', 'tenants' => [
-            'acme' => ['role' => 'planner'],
-            'zenith' => ['role' => 'creator'],
+            'acme' => ['role' => Role::Planner],
+            'zenith' => ['role' => Role::Creator],
         ]],
-        'admin.zed@zenith.test' => ['name' => 'Admin Zed', 'tenants' => ['zenith' => ['role' => 'tenant_admin']]],
-        'planner.zoe@zenith.test' => ['name' => 'Planner Zoe', 'tenants' => ['zenith' => ['role' => 'planner']]],
+        'admin.zed@zenith.test' => ['name' => 'Admin Zed', 'tenants' => ['zenith' => ['role' => Role::TenantAdmin]]],
+        'planner.zoe@zenith.test' => ['name' => 'Planner Zoe', 'tenants' => ['zenith' => ['role' => Role::Planner]]],
         'closed.cleo@acme.test' => ['name' => 'Closed Cleo', 'closed' => true, 'tenants' => [
-            'acme' => ['role' => 'creator', 'membership' => null, 'member' => MemberStatus::Removed],
+            'acme' => ['role' => Role::Creator, 'membership' => null, 'member' => MemberStatus::Removed],
         ]],
     ];
 
@@ -97,16 +98,23 @@ class BaseWorldSeeder extends Seeder
                     ]);
                 }
 
-                $tenant->execute(fn () => Member::query()->create([
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'status' => $memberStatus,
-                    'is_freelancer' => $place['freelancer'] ?? false,
-                    'start_on' => self::START_DAY,
-                    'joined_at' => $memberStatus === MemberStatus::Invited ? null : $joined,
-                    'removed_at' => $memberStatus === MemberStatus::Removed ? $joined->addMonth() : null,
-                ]));
+                $tenant->execute(function () use ($user, $place, $memberStatus, $joined): void {
+                    $member = Member::query()->create([
+                        'id' => $user->id,
+                        'name' => $user->name,
+                        'email' => $user->email,
+                        'status' => $memberStatus,
+                        'is_freelancer' => $place['freelancer'] ?? false,
+                        'start_on' => self::START_DAY,
+                        'joined_at' => $memberStatus === MemberStatus::Invited ? null : $joined,
+                        'removed_at' => $memberStatus === MemberStatus::Removed ? $joined->addMonth() : null,
+                    ]);
+
+                    // A removed member's role is cleared (spec P7).
+                    if ($memberStatus !== MemberStatus::Removed) {
+                        $member->assignRole($place['role']->value);
+                    }
+                });
             }
 
             if ($closed) {

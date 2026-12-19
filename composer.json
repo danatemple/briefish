@@ -17,6 +17,7 @@
         "laravel/wayfinder": "^0.1.14",
         "spatie/laravel-data": "^4.24",
         "spatie/laravel-multitenancy": "^4.4",
+        "spatie/laravel-permission": "^8.6",
         "spatie/laravel-typescript-transformer": "^3.3"
     },
     "require-dev": {

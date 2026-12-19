@@ -54,6 +54,7 @@ final class Browser
     private function send(string $method, string $uri, array $data, array $headers): TestResponse
     {
         app('auth')->forgetGuards();
+        app()->forgetScopedInstances();
         app()->forgetInstance('auth.driver');
         app('session')->forgetDrivers();
         app()->forgetInstance('session.store');

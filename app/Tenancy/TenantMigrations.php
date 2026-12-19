@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tenancy;
 
+use App\Auth\SyncRolesAndPermissions;
 use App\Models\Tenant;
 use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Support\Facades\Artisan;
@@ -11,7 +12,10 @@ use RuntimeException;
 
 final class TenantMigrations
 {
-    public function __construct(private readonly Migrator $migrator) {}
+    public function __construct(
+        private readonly Migrator $migrator,
+        private readonly SyncRolesAndPermissions $rolesAndPermissions,
+    ) {}
 
     /** @return list<string> */
     public function paths(): array
@@ -22,6 +26,10 @@ final class TenantMigrations
         return array_map(base_path(...), $paths);
     }
 
+    /**
+     * Roles and permissions are synced from code after every run, which is how a change to
+     * the mapping reaches every tenant: provisioning and each deploy both run this.
+     */
     public function run(Tenant $tenant): void
     {
         $tenant->execute(function (): void {
@@ -35,6 +43,8 @@ final class TenantMigrations
             if ($exitCode !== 0) {
                 throw new RuntimeException(trim(Artisan::output()));
             }
+
+            $this->rolesAndPermissions->sync();
         });
     }
 

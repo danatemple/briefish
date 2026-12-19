@@ -160,7 +160,7 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
   - **Decided:** the cache prefix is changed in place on the store (`tenant-<tenant id>-`), and a store that can't do that is refused. The rate limiter holds the same store, so its counters are per tenant with no task of their own. The database and Redis stores both qualify; the array store doesn't, so **tests now use the database cache store**.
   - **Decided:** the `tenant` disk is the disk named by `TENANT_FILES_DISK` (default `local`) with its root moved to `tenants/<tenant id>`. Local and S3 disks both support `root`, so no extra Flysystem package is needed. With no tenant current the disk throws, as the tenant database does.
   - purge now clears the tenant's cache entries (database store only; another store would need its own way to delete by prefix).
-  - the `spatie/laravel-permission` cache key moves to 1.9, when the package is installed.
+  - the `spatie/laravel-permission` cache came with 1.9, when the package was installed.
 - [x] **1.7 Auth on the apex domain.**
   - email first, then an emailed 6-digit code or a password
   - the same response whether or not the address has access
@@ -190,7 +190,7 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
   - after login, a return URL on a tenant domain is kept only if the user may enter that tenant (completes L8). Redirects to a tenant domain use `Inertia::location()`, which works for Inertia and normal requests.
   - picker props are `TenantChoiceData` and `PendingInvitationData`, typed for the frontend through the TypeScript transformer.
   - the Superuser's `tenant.entered` audit entry (E7) comes with the audit log in 1.13.
-- [ ] **1.9 Roles and permissions.**
+- [x] **1.9 Roles and permissions.**
   - `spatie/laravel-permission` in the tenant database
   - permissions named from the capability table in the design, kept in a PHP enum
   - the role → permission mapping seeded from code
@@ -198,6 +198,14 @@ Decided on 2026-12-19 and recorded in the port plan's Stack table and [Creating 
   - a permission-parity snapshot test
   - the permission list for the current member is shared as an Inertia prop, for the future `useCan()`
   - guards: nobody changes their own role, a tenant always keeps one active Tenant Admin, and a role change is one transaction
+  - done as: `App\Enums\Permission` and `App\Enums\Role` (whose `permissions()` is the mapping), with Spatie's tables in the tenant database as `TenantRole` and `TenantPermission`. `Member` has the roles. `MemberPermissions` answers for an account in the current tenant; `Gate::before` asks it for any ability that is a `Permission`, and the `permissions` Inertia prop reads the same list. `ChangeMemberRole` holds R6–R8 and P4, with the last-admin check in `TenantAdmins` for removal (P7) to reuse.
+  - **Decided:** roles and permissions are synced from code after every tenant migration run (provisioning and `tenants:migrate`), not by writing a migration for each change. A change to the mapping reaches every tenant on the next deploy, and nobody can forget the migration. Permissions dropped from the enum are deleted; roles are never deleted.
+  - **Decided:** Spatie's own Gate registration is off (`register_permission_check_method`), because the authenticated model is the landlord `User` and permissions belong to the tenant's `Member`.
+  - **Decided:** the last-admin check (R7) locks the `tenant_admin` role row before counting, so two admins demoting each other at the same moment can't both succeed.
+  - the permission registrar's in-memory state is reset on every tenant switch by a fourth switch task, `TenantPermissionCache`; its cache entry is per tenant through the cache prefix.
+  - the parity snapshot is `tests/.pest/snapshots/Feature/People/RolesTest/`. Pest writes it on the first run; after a deliberate change, update it with `--update-snapshots` and review the diff.
+  - refused role changes (R6) are audited with the audit log in 1.13.
+  - `DROP DATABASE … WITH (FORCE)` is retried briefly: it can't end an autovacuum worker that has just started on a new database, which showed up as a rare test failure and could also fail a purge.
 - [ ] **1.10 Brands and brand access.**
   - brands (create, rename, archive; never deleted) and per-member brand grants
   - a reusable brand-scoping concern for brand-owned models, plus Policy helpers. Tenant Admins and Superusers see every brand, and everyone else needs a grant.
@@ -295,7 +303,7 @@ This order will be reviewed at the end of Stage 2.
 | Stage | State |
 |---|---|
 | 0 Skeleton | Done |
-| 1 Backend core | 1.1–1.8 done; 1.9 next |
+| 1 Backend core | 1.1–1.9 done; 1.10 next |
 | 2 Shell and e2e harness | Outline |
 | 3 First Cloud deployment | Outline |
 | 4+ Domains | Outline |

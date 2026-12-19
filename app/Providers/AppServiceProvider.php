@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Auth\MemberPermissions;
 use App\Console\Commands\Tenants\FreshTenantsCommand;
+use App\Enums\Permission;
+use App\Models\Member;
 use App\Models\User;
 use App\Tenancy\NoCurrentTenant;
 use App\Tenancy\SqlTenantDatabaseCreator;
@@ -13,10 +16,12 @@ use App\Tenancy\TenantDatabaseCreator;
 use App\Tenancy\TenantFiles;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Foundation\DevCommands;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
@@ -32,6 +37,7 @@ class AppServiceProvider extends ServiceProvider
         SwitchTenantDatabase::refuseConnectionsWithoutTenant(config()->string('multitenancy.tenant_database_connection_name'));
 
         $this->app->bind(TenantDatabaseCreator::class, SqlTenantDatabaseCreator::class);
+        $this->app->scoped(MemberPermissions::class);
     }
 
     /**
@@ -44,6 +50,22 @@ class AppServiceProvider extends ServiceProvider
         Storage::extend(TenantFiles::NO_TENANT_DRIVER, fn () => throw new NoCurrentTenant('The tenant disk was used while no tenant is current.'));
         $this->configureDevServer();
         $this->configureRateLimits();
+        $this->configurePermissions();
+    }
+
+    /**
+     * Permission checks are answered from the current tenant's member (spec R3). Abilities
+     * that aren't permissions fall through to policies.
+     */
+    protected function configurePermissions(): void
+    {
+        Relation::morphMap(['member' => Member::class]);
+
+        Gate::before(function (User $user, string $ability): ?bool {
+            $permission = Permission::tryFrom($ability);
+
+            return $permission === null ? null : app(MemberPermissions::class)->has($user, $permission);
+        });
     }
 
     /**

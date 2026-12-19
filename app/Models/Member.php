@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Auth\SyncRolesAndPermissions;
 use App\Enums\MemberKind;
 use App\Enums\MemberStatus;
+use App\Enums\Role;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Spatie\Multitenancy\Models\Concerns\UsesTenantConnection;
+use Spatie\Permission\Traits\HasRoles;
 
 /**
  * A person inside one tenant. The id is the account's (User) id, which lives in the landlord database.
@@ -28,7 +31,10 @@ use Spatie\Multitenancy\Models\Concerns\UsesTenantConnection;
  */
 class Member extends Model
 {
+    use HasRoles;
     use UsesTenantConnection;
+
+    protected string $guard_name = SyncRolesAndPermissions::GUARD;
 
     public $incrementing = false;
 
@@ -63,5 +69,12 @@ class Member extends Model
             'joined_at' => 'immutable_datetime',
             'removed_at' => 'immutable_datetime',
         ];
+    }
+
+    public function roleName(): ?Role
+    {
+        $name = $this->getRoleNames()->first();
+
+        return is_string($name) ? Role::tryFrom($name) : null;
     }
 }

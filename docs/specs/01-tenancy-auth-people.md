@@ -210,9 +210,9 @@ Permissions follow the capability table in the design. Each is a case of a PHP e
 
 | ID | Rule | Tests |
 |---|---|---|
-| R1 | The role → permission mapping above is seeded at provisioning, and by a tenant migration whenever it changes. | seeded tenant matches the table |
+| R1 | The role → permission mapping above is defined in code and synced into the tenant after every tenant migration run, which includes provisioning. A change to the mapping reaches every tenant on the next deploy; a permission dropped from the code is deleted with its grants. | seeded tenant matches the table; a drifted tenant is put back by `tenants:migrate` |
 | R2 | A permission-parity snapshot test records the exact permission set of each role. Any change to a grant changes the snapshot, so it shows up in review. | the snapshot |
-| R3 | A Superuser passes every permission check through `Gate::before`, but only while a tenant is current, and never for `time.register` (a Superuser has no schedule to register against). | Superuser in a tenant passes; outside any tenant fails; `time.register` fails |
+| R3 | A Superuser passes every permission check through `Gate::before`, but only while a tenant is current, and never for `time.register` (a Superuser has no schedule to register against). Outside a tenant nobody has any permission, and a removed member has none. | Superuser in a tenant passes; outside any tenant fails; `time.register` fails; removed member fails |
 | R4 | Policies check the permission first, then rules a permission can't express: brand access, freelancer scope, "own". | covered by the policy tests in [Brands](#brands) and [People](#people) |
 | R5 | The current member's permission names are shared with every Inertia response in the tenant, for Stage 2's `useCan()`. They only show or hide UI. | prop present; matches the role |
 | R6 | Nobody can change their own role. | refused and audited as refused |

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Auth\MemberPermissions;
+use App\Enums\Permission;
 use App\Models\Tenant;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -54,6 +56,11 @@ class HandleInertiaRequests extends Middleware
                 'name' => Tenant::current()->name,
                 'subdomain' => Tenant::current()->subdomain,
             ],
+            // Only shows or hides UI (spec R5); every action checks again on the server.
+            'permissions' => fn (): array => $request->user() === null ? [] : array_map(
+                fn (Permission $permission): string => $permission->value,
+                app(MemberPermissions::class)->of($request->user()),
+            ),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

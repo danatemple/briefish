@@ -42,3 +42,9 @@ A decision made during the build goes into the design or the port plan, not only
 - Use tenant models only while their tenant is current, including reading their date attributes: Laravel asks the model's connection for its date format, and the tenant connection throws with no tenant current. In tests, read what you need inside `inTenant()`.
 - Inertia shared props that depend on the tenant must be closures, because `HandleInertiaRequests` runs before `EnterTenant`.
 - In tests, `browser()` is one browser with its own cookies and session (`tests/Support/Browser.php`); `tenantUrl('acme', '/path')` builds a tenant URL; `registerTenantTestRoutes()` adds `/_test/current` and `/_test/widgets` to the tenant domains.
+
+## Permissions
+
+- Check permissions with the enum: `Gate::allows(Permission::PeopleManage)`, `Gate::authorize(Permission::WorkEdit)`, or in a policy `Gate::forUser($user)->allows(...)`. `Gate::before` answers every ability that is a `Permission` from `MemberPermissions`; other abilities go to their policies.
+- Don't call Spatie's `hasPermissionTo()` on `User`: the landlord account has no roles. Roles and permissions belong to the tenant's `Member`.
+- A grant change is an edit to `Role::permissions()`. `tenants:migrate` syncs it into every tenant, and the parity snapshot test fails until it is updated with `--update-snapshots`.

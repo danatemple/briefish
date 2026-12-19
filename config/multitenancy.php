@@ -6,6 +6,7 @@ use App\Models\Tenant;
 use App\Tenancy\SwitchTenantDatabase;
 use App\Tenancy\TenantCache;
 use App\Tenancy\TenantFiles;
+use App\Tenancy\TenantPermissionCache;
 use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Events\CallQueuedListener;
 use Illuminate\Mail\SendQueuedMailable;
@@ -44,6 +45,7 @@ return [
         SwitchTenantDatabase::class,
         TenantCache::class,
         TenantFiles::class,
+        TenantPermissionCache::class,
     ],
 
     /*
